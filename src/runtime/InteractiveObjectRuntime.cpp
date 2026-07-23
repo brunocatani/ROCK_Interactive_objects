@@ -35,6 +35,53 @@ namespace rock_interactive_objects
                 0x48, 0x83, 0xEC, 0x28, 0x8B, 0x05
             };
 
+        [[nodiscard]] constexpr char asciiLower(
+            const char value) noexcept
+        {
+            return value >= 'A' && value <= 'Z' ?
+                static_cast<char>(value - 'A' + 'a') :
+                value;
+        }
+
+        [[nodiscard]] bool containsAsciiInsensitive(
+            const std::string_view value,
+            const std::string_view token) noexcept
+        {
+            if (token.empty() ||
+                value.size() < token.size()) {
+                return false;
+            }
+            for (std::size_t offset = 0;
+                 offset + token.size() <= value.size();
+                 ++offset) {
+                bool matches = true;
+                for (std::size_t index = 0;
+                     index < token.size();
+                     ++index) {
+                    if (asciiLower(value[offset + index]) !=
+                        asciiLower(token[index])) {
+                        matches = false;
+                        break;
+                    }
+                }
+                if (matches) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        [[nodiscard]] bool relevantMechanismModelPath(
+            const std::string_view modelPath) noexcept
+        {
+            return containsAsciiInsensitive(
+                       modelPath,
+                       "refrigerator") ||
+                   containsAsciiInsensitive(
+                       modelPath,
+                       "filecabinet");
+        }
+
         [[nodiscard]] RE::BSTEventSource<RE::TESActivateEvent>*
         getTesActivateEventSourceFo4Vr() noexcept
         {
@@ -618,7 +665,8 @@ namespace rock_interactive_objects
 
     void InteractiveObjectRuntime::onPreLoadGame() noexcept
     {
-        _sessionActive = false;
+        _providerBlockedFrameLogged = false;
+        _providerReadyFrameLogged = false;
         clearPendingNativeRequests();
         clearPublishedTargets();
         clearTrackedState();
@@ -627,9 +675,11 @@ namespace rock_interactive_objects
     void InteractiveObjectRuntime::onGameSessionReady() noexcept
     {
         clearPendingNativeRequests();
-        _sessionActive = true;
         _forceRescan = true;
         onRockAvailable();
+        logger::info(
+            "Game session ready; ROCK lifecycle admission owns "
+            "mechanism scanning.");
     }
 
     RE::BSEventNotifyControl
@@ -687,7 +737,7 @@ namespace rock_interactive_objects
             snapshot) noexcept
     {
         ++_callbackFrameCounter;
-        if (!_sessionActive || !rockApiClient().ready()) {
+        if (!rockApiClient().ready()) {
             clearPendingNativeRequests();
             clearPublishedTargets();
             return;
@@ -701,12 +751,34 @@ namespace rock_interactive_objects
             snapshot.providerReady == 0 ||
             snapshot.bhkWorld == 0 ||
             snapshot.hknpWorld == 0) {
+            if (!_providerBlockedFrameLogged) {
+                _providerBlockedFrameLogged = true;
+                logger::info(
+                    "ROCK touch-target frame waiting: size={} "
+                    "version={} providerReady={} bhkWorld={} "
+                    "hknpWorld={} lifecycle=0x{:016X}.",
+                    snapshot.size,
+                    snapshot.version,
+                    snapshot.providerReady,
+                    snapshot.bhkWorld != 0,
+                    snapshot.hknpWorld != 0,
+                    snapshot.lifecycleFlags);
+            }
             clearPendingNativeRequests();
             clearPublishedTargets();
             clearTrackedState();
             return;
         }
         if (!frameAllowsTouchTargets(snapshot)) {
+            if (!_providerBlockedFrameLogged) {
+                _providerBlockedFrameLogged = true;
+                logger::info(
+                    "ROCK touch-target frame waiting: menu={} "
+                    "config={} lifecycle=0x{:016X}.",
+                    snapshot.menuBlocking,
+                    snapshot.configBlocking,
+                    snapshot.lifecycleFlags);
+            }
             consumePendingNativeRequests();
             clearPublishedTargets();
             /*
@@ -729,6 +801,16 @@ namespace rock_interactive_objects
                 }
             }
             return;
+        }
+        if (!_providerReadyFrameLogged) {
+            _providerReadyFrameLogged = true;
+            logger::info(
+                "ROCK touch-target lifecycle admitted: world={} "
+                "skeleton={} provider={} collision={}.",
+                snapshot.worldGeneration,
+                snapshot.skeletonGeneration,
+                snapshot.providerGeneration,
+                snapshot.collisionGeneration);
         }
 
         auto* player = RE::PlayerCharacter::GetSingleton();
@@ -877,8 +959,38 @@ namespace rock_interactive_objects
         _lastSkeletonGeneration = 0;
         _lastProviderGeneration = 0;
         _lastCollisionGeneration = 0;
+        _lastScanSummary = {};
         _forceRescan = true;
         _scanOverflowLogged = false;
+        _hasScanSummary = false;
+    }
+
+    bool InteractiveObjectRuntime::recordScanSummary(
+        const ScanSummary& summary) noexcept
+    {
+        if (_hasScanSummary &&
+            summary == _lastScanSummary) {
+            return false;
+        }
+
+        _lastScanSummary = summary;
+        _hasScanSummary = true;
+        logger::info(
+            "Mechanism scan cell=0x{:08X}: references={} "
+            "relevantModels={} curatedModels={} tracked={} "
+            "rejected(policy={}, no3D={}, noHandle={}, noNode={}, "
+            "noCollision={}).",
+            summary.cellFormId,
+            summary.referenceCount,
+            summary.relevantModelCount,
+            summary.curatedModelCount,
+            summary.trackedCount,
+            summary.policyRejectedCount,
+            summary.missing3DCount,
+            summary.missingHandleCount,
+            summary.missingNodeCount,
+            summary.missingCollisionCount);
+        return true;
     }
 
     void InteractiveObjectRuntime::rebuildCurrentCellMechanisms(
@@ -887,31 +999,85 @@ namespace rock_interactive_objects
     {
         auto* player = RE::PlayerCharacter::GetSingleton();
         auto* cell = player ? player->GetParentCell() : nullptr;
+        ScanSummary scan{};
         if (!cell) {
             _tracked = {};
             _trackedCount = 0;
+            static_cast<void>(
+                recordScanSummary(scan));
             return;
         }
+        scan.cellFormId = cell->GetFormID();
 
         std::array<TrackedMechanism,
             kMaximumTrackedMechanisms>
             discovered{};
         std::size_t discoveredCount = 0;
         bool overflow = false;
+        struct RelevantModel
+        {
+            std::uint32_t formId{ 0 };
+            const char* modelPath{ nullptr };
+        };
+        constexpr std::size_t kMaximumLoggedRelevantModels = 12;
+        std::array<RelevantModel,
+            kMaximumLoggedRelevantModels>
+            relevantModels{};
+        std::size_t relevantModelCount = 0;
+        bool relevantModelLogOverflow = false;
         const auto definitions =
             mechanism::curatedCatalog();
 
         for (const auto& reference : cell->references) {
-            if (!referenceAllowsPhysicalMechanism(
-                    reference.get())) {
+            ++scan.referenceCount;
+            if (!reference ||
+                reference->IsDeleted() ||
+                reference->IsDisabled()) {
                 continue;
             }
             auto* model = reference->GetTESModel();
             const char* modelPath =
                 model ? model->GetModel() : nullptr;
+            if (!modelPath || modelPath[0] == '\0') {
+                continue;
+            }
+
+            if (relevantMechanismModelPath(modelPath)) {
+                ++scan.relevantModelCount;
+                if (relevantModelCount <
+                    relevantModels.size()) {
+                    relevantModels[relevantModelCount++] = {
+                        reference->GetFormID(),
+                        modelPath
+                    };
+                } else {
+                    relevantModelLogOverflow = true;
+                }
+            }
+
+            bool isCuratedModel = false;
+            for (const auto& definition : definitions) {
+                if (mechanism::findCuratedMechanism(
+                        modelPath,
+                        definition.movingNode) ==
+                    std::addressof(definition)) {
+                    isCuratedModel = true;
+                    break;
+                }
+            }
+            if (!isCuratedModel) {
+                continue;
+            }
+            ++scan.curatedModelCount;
+
+            if (!referenceAllowsPhysicalMechanism(
+                    reference.get())) {
+                ++scan.policyRejectedCount;
+                continue;
+            }
             auto* root = reference->Get3D();
-            if (!modelPath || modelPath[0] == '\0' ||
-                !root) {
+            if (!root) {
+                ++scan.missing3DCount;
                 continue;
             }
 
@@ -919,6 +1085,7 @@ namespace rock_interactive_objects
             const std::uint32_t nativeHandle =
                 handle.native_handle();
             if (nativeHandle == 0) {
+                ++scan.missingHandleCount;
                 continue;
             }
 
@@ -940,6 +1107,7 @@ namespace rock_interactive_objects
                 auto* movingNode =
                     root->GetObjectByName(nodeName);
                 if (!movingNode || !movingNode->parent) {
+                    ++scan.missingNodeCount;
                     continue;
                 }
 
@@ -950,6 +1118,7 @@ namespace rock_interactive_objects
                         bodyId);
                 if (!collisionObject ||
                     bodyId == kInvalidBodyId) {
+                    ++scan.missingCollisionCount;
                     continue;
                 }
 
@@ -1034,9 +1203,9 @@ namespace rock_interactive_objects
             }
         }
 
-        const auto previousCount = _trackedCount;
         _tracked = discovered;
         _trackedCount = discoveredCount;
+        scan.trackedCount = discoveredCount;
         if (overflow && !_scanOverflowLogged) {
             logger::warn(
                 "Current-cell mechanism scan reached the {}-target "
@@ -1044,11 +1213,21 @@ namespace rock_interactive_objects
                 discovered.size());
         }
         _scanOverflowLogged = overflow;
-        if (previousCount != discoveredCount) {
-            logger::info(
-                "Current-cell mechanism scan tracks {} curated "
-                "mechanism(s).",
-                discoveredCount);
+        if (recordScanSummary(scan)) {
+            for (std::size_t index = 0;
+                 index < relevantModelCount;
+                 ++index) {
+                logger::info(
+                    "Mechanism candidate form=0x{:08X} model='{}'.",
+                    relevantModels[index].formId,
+                    relevantModels[index].modelPath);
+            }
+            if (relevantModelLogOverflow) {
+                logger::info(
+                    "Mechanism candidate logging truncated after {} "
+                    "nearby relevant models.",
+                    relevantModels.size());
+            }
         }
     }
 

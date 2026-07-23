@@ -77,6 +77,23 @@ namespace rock_interactive_objects
             std::uint32_t bodyId{ kInvalidBodyId };
         };
 
+        struct ScanSummary
+        {
+            std::uint32_t cellFormId{ 0 };
+            std::size_t referenceCount{ 0 };
+            std::size_t relevantModelCount{ 0 };
+            std::size_t curatedModelCount{ 0 };
+            std::size_t policyRejectedCount{ 0 };
+            std::size_t missing3DCount{ 0 };
+            std::size_t missingHandleCount{ 0 };
+            std::size_t missingNodeCount{ 0 };
+            std::size_t missingCollisionCount{ 0 };
+            std::size_t trackedCount{ 0 };
+
+            [[nodiscard]] bool operator==(
+                const ScanSummary&) const noexcept = default;
+        };
+
         static void ROCK_PROVIDER_CALL providerFrameCallback(
             const rock::provider::RockProviderFrameSnapshot*
                 snapshot,
@@ -87,6 +104,8 @@ namespace rock_interactive_objects
                 snapshot) noexcept;
         void clearPublishedTargets() noexcept;
         void clearTrackedState() noexcept;
+        [[nodiscard]] bool recordScanSummary(
+            const ScanSummary& summary) noexcept;
         void rebuildCurrentCellMechanisms(
             const rock::provider::RockProviderFrameSnapshot&
                 snapshot) noexcept;
@@ -137,11 +156,14 @@ namespace rock_interactive_objects
         std::uint32_t _lastSkeletonGeneration{ 0 };
         std::uint32_t _lastProviderGeneration{ 0 };
         std::uint32_t _lastCollisionGeneration{ 0 };
+        ScanSummary _lastScanSummary{};
         bool _activationSinkRegistered{ false };
         bool _frameCallbackRegistered{ false };
-        bool _sessionActive{ false };
         bool _forceRescan{ true };
         bool _targetsPublished{ false };
         bool _scanOverflowLogged{ false };
+        bool _hasScanSummary{ false };
+        bool _providerBlockedFrameLogged{ false };
+        bool _providerReadyFrameLogged{ false };
     };
 }

@@ -67,7 +67,12 @@ Assert-NotContains $exports 'GetProviderApi' "The independent foundation must no
 
 Assert-Contains $catalog 'PlayerHouse_KitchenRefrigeratorDoor02\.nif' "The approved refrigerator exterior-door definition is missing."
 Assert-Contains $catalog 'PlayerHouse_Ruin_KitchenRefrigeratorDoorMesh002' "The verified refrigerator moving node is missing."
+Assert-Contains $catalog 'PlayerHouse_Ruin_KitchenRefrigeratorDoor01\.nif' "The verified ruined refrigerator 01 definition is missing."
+Assert-Contains $catalog 'PlayerHouse_Ruin_KitchenRefrigeratorDoor03\.nif' "The verified ruined refrigerator 03 definition is missing."
+Assert-Contains $catalog 'PlayerHouse_Ruin_KitchenRefrigeratorDoorMesh003' "The verified ruined refrigerator moving node is missing."
 Assert-Contains $catalog 'OfficeFileCabinet01\.nif' "The approved office file-cabinet definition is missing."
+Assert-Contains $catalog 'OfficeFileCabinet02\.nif' "The verified office file-cabinet 02 definition is missing."
+Assert-Contains $catalog 'OfficeFileCabinet03\.nif' "The verified office file-cabinet 03 definition is missing."
 Assert-Contains $catalog 'B_DRAWER' "The verified file-cabinet drawer node is missing."
 
 $mechanismFiles = Get-ChildItem -LiteralPath (Join-Path $Root "src\mechanism") -Recurse -File | Where-Object { $_.Extension -in @(".h", ".cpp") }
@@ -90,6 +95,10 @@ Assert-Contains $runtime 'getTesActivateEventSourceFo4Vr\(\)' "Native activation
 Assert-NotContains $runtime 'TESActivateEvent::GetEventSource\(\)' "The unmapped flat Address Library event-source getter must not be invoked in FO4VR."
 Assert-Contains $runtime 'std::atomic<std::uint32_t>::is_always_lock_free' "Cross-thread native notifications must use a lock-free fixed-capacity mailbox."
 Assert-Contains $runtime 'consumePendingNativeRequests\(\)' "Native notifications must be consumed on ROCK's owner-frame path."
+Assert-NotContains $runtime '_sessionActive' "ROCK's provider lifecycle must be the sole gameplay-readiness authority."
+Assert-Contains $runtime 'ROCK touch-target lifecycle admitted' "The first usable provider frame must be observable in the runtime log."
+Assert-Contains $runtime 'Mechanism scan cell=' "Every changed scan outcome must produce a bounded diagnostic summary."
+Assert-Contains $runtime 'relevantMechanismModelPath\(modelPath\)' "Nearby refrigerator and file-cabinet models must be diagnosable even when unsupported."
 Assert-Contains $nativeHook "0x0014'9840" "The hook must retain the verified Fallout4VR.exe 1.2.72 native dispatcher RVA."
 Assert-Contains $nativeHook 'decodeDirectCallTarget\(address\)' "Every native dispatcher callsite must be validated before patching."
 Assert-Contains $nativeHook 'trampoline\.write_call<5>' "The native dispatcher must be observed through its verified direct callsites."

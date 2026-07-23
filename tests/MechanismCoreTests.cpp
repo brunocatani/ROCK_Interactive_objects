@@ -215,7 +215,7 @@ namespace
             "the built-in curated catalog validates");
 
         const auto definitions = curatedCatalog();
-        check(definitions.size() == 2, "initial catalog has exactly two mechanisms");
+        check(definitions.size() == 6, "catalog covers all verified initial variants");
 
         const auto* refrigerator = findCuratedMechanism(
             "Meshes/SetDressing/PlayerHouse/"
@@ -238,6 +238,31 @@ namespace
                 "refrigerator open angle is preserved");
         }
 
+        const auto* ruinedRefrigerator01 = findCuratedMechanism(
+            "SetDressing/PlayerHouse_Ruin/"
+            "PlayerHouse_Ruin_KitchenRefrigeratorDoor01.nif",
+            "PlayerHouse_Ruin_KitchenRefrigeratorDoorMesh003");
+        const auto* ruinedRefrigerator03 = findCuratedMechanism(
+            "SetDressing/PlayerHouse_Ruin/"
+            "PlayerHouse_Ruin_KitchenRefrigeratorDoor03.nif",
+            "PlayerHouse_Ruin_KitchenRefrigeratorDoorMesh003");
+        check(
+            ruinedRefrigerator01 != nullptr &&
+                ruinedRefrigerator03 != nullptr,
+            "catalog covers both functional ruined refrigerator doors");
+        if (ruinedRefrigerator01 && ruinedRefrigerator03) {
+            checkNear(
+                coordinateAtNormalizedQ(*ruinedRefrigerator01, 1.0),
+                1.658062696,
+                1.0e-9,
+                "ruined refrigerator 01 preserves its verified open angle");
+            checkNear(
+                coordinateAtNormalizedQ(*ruinedRefrigerator03, 1.0),
+                1.658062696,
+                1.0e-9,
+                "ruined refrigerator 03 preserves its verified open angle");
+        }
+
         const auto* cabinet = findCuratedMechanism(
             "MESHES\\SETDRESSING\\OFFICE\\OFFICEFILECABINET01.NIF",
             "b_drawer");
@@ -257,6 +282,35 @@ namespace
                     -47.135483,
                     1.0e-6,
                     "cabinet open transform preserves verified travel");
+            }
+        }
+
+        const auto* cabinet02 = findCuratedMechanism(
+            "SetDressing\\Office\\OfficeFileCabinet02.nif",
+            "B_DRAWER");
+        const auto* cabinet03 = findCuratedMechanism(
+            "SetDressing\\Office\\OfficeFileCabinet03.nif",
+            "B_DRAWER");
+        check(
+            cabinet02 != nullptr && cabinet03 != nullptr,
+            "catalog covers the other verified animated file cabinets");
+        if (cabinet02 && cabinet03) {
+            const auto open02 = cabinet02->path.sample(1.0);
+            const auto open03 = cabinet03->path.sample(1.0);
+            check(
+                open02.has_value() && open03.has_value(),
+                "additional cabinet variants have complete motion paths");
+            if (open02 && open03) {
+                checkNear(
+                    open02->translation.y,
+                    -23.352787,
+                    1.0e-6,
+                    "cabinet 02 preserves its verified endpoint");
+                checkNear(
+                    open03->translation.y,
+                    -22.151241,
+                    1.0e-6,
+                    "cabinet 03 preserves its verified endpoint");
             }
         }
     }

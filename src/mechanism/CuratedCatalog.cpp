@@ -8,19 +8,19 @@ namespace rock_interactive_objects::mechanism
     namespace
     {
         constexpr double kRefrigeratorOpenAngleRadians = 1.658062696;
-        constexpr double kFileCabinetTravel = 11.382073;
 
-        [[nodiscard]] MechanismDefinition makeRefrigeratorDoor() noexcept
+        [[nodiscard]] MechanismDefinition makeRefrigeratorDoor(
+            const std::string_view identifier,
+            const std::string_view modelPath,
+            const std::string_view movingNode) noexcept
         {
             constexpr Vec3 pivot{ 31.897461, -25.118622, 95.499191 };
             constexpr Vec3 axis{ 0.0, 0.0, 1.0 };
 
             MechanismDefinition definition{};
-            definition.identifier = "player-house-refrigerator-exterior-door";
-            definition.modelPath =
-                "SetDressing\\PlayerHouse\\PlayerHouse_KitchenRefrigeratorDoor02.nif";
-            definition.movingNode =
-                "PlayerHouse_Ruin_KitchenRefrigeratorDoorMesh002";
+            definition.identifier = identifier;
+            definition.modelPath = modelPath;
+            definition.movingNode = movingNode;
             definition.kind = MechanismKind::Revolute;
             definition.geometry = {
                 pivot,
@@ -47,22 +47,24 @@ namespace rock_interactive_objects::mechanism
             return definition;
         }
 
-        [[nodiscard]] MechanismDefinition makeOfficeFileCabinetDrawer() noexcept
+        [[nodiscard]] MechanismDefinition makeOfficeFileCabinetDrawer(
+            const std::string_view identifier,
+            const std::string_view modelPath,
+            const Vec3 closedOrigin,
+            const double travel) noexcept
         {
-            constexpr Vec3 closedOrigin{ 0.0, -35.753410, 65.298012 };
             constexpr Vec3 axis{ 0.0, -1.0, 0.0 };
 
             MechanismDefinition definition{};
-            definition.identifier = "office-file-cabinet-drawer";
-            definition.modelPath =
-                "SetDressing\\Office\\OfficeFileCabinet01.nif";
+            definition.identifier = identifier;
+            definition.modelPath = modelPath;
             definition.movingNode = "B_DRAWER";
             definition.kind = MechanismKind::Prismatic;
             definition.geometry = {
                 closedOrigin,
                 axis,
                 0.0,
-                kFileCabinetTravel
+                travel
             };
             definition.releaseBehavior = ReleaseBehavior::HoldWhereReleased;
             definition.nativeRequestPolicy = NativeRequestPolicy::YieldImmediately;
@@ -76,7 +78,7 @@ namespace rock_interactive_objects::mechanism
             (void)definition.path.append({
                 1.0,
                 {
-                    closedOrigin + axis * kFileCabinetTravel,
+                    closedOrigin + axis * travel,
                     {}
                 }
             });
@@ -142,9 +144,41 @@ namespace rock_interactive_objects::mechanism
 
     std::span<const MechanismDefinition> curatedCatalog() noexcept
     {
-        static const std::array<MechanismDefinition, 2> definitions{
-            makeRefrigeratorDoor(),
-            makeOfficeFileCabinetDrawer()
+        /*
+         * These six variants were independently verified from the local
+         * Fallout 4 VR ESM and NIFs. The refrigerator clips share an exact
+         * pivot and 95-degree Z rotation. Cabinet 01/02/03 share the same
+         * B_DRAWER collision architecture but have distinct closed origins
+         * and authored travel distances.
+         */
+        static const std::array<MechanismDefinition, 6> definitions{
+            makeRefrigeratorDoor(
+                "player-house-refrigerator-exterior-door",
+                "SetDressing\\PlayerHouse\\PlayerHouse_KitchenRefrigeratorDoor02.nif",
+                "PlayerHouse_Ruin_KitchenRefrigeratorDoorMesh002"),
+            makeRefrigeratorDoor(
+                "player-house-ruin-refrigerator-exterior-door-01",
+                "SetDressing\\PlayerHouse_Ruin\\PlayerHouse_Ruin_KitchenRefrigeratorDoor01.nif",
+                "PlayerHouse_Ruin_KitchenRefrigeratorDoorMesh003"),
+            makeRefrigeratorDoor(
+                "player-house-ruin-refrigerator-exterior-door-03",
+                "SetDressing\\PlayerHouse_Ruin\\PlayerHouse_Ruin_KitchenRefrigeratorDoor03.nif",
+                "PlayerHouse_Ruin_KitchenRefrigeratorDoorMesh003"),
+            makeOfficeFileCabinetDrawer(
+                "office-file-cabinet-01-drawer",
+                "SetDressing\\Office\\OfficeFileCabinet01.nif",
+                { 0.0, -35.753410, 65.298012 },
+                11.382073),
+            makeOfficeFileCabinetDrawer(
+                "office-file-cabinet-02-drawer",
+                "SetDressing\\Office\\OfficeFileCabinet02.nif",
+                { 0.080292, -15.505054, 55.984535 },
+                7.847733),
+            makeOfficeFileCabinetDrawer(
+                "office-file-cabinet-03-drawer",
+                "SetDressing\\Office\\OfficeFileCabinet03.nif",
+                { -0.084137, -14.303509, 31.320702 },
+                7.847732)
         };
         return definitions;
     }
