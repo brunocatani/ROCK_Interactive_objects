@@ -35,6 +35,14 @@ endif()
 if(NOT EXISTS "${COMMON_LIB_F4VR_PATH_SELECTED}/CommonLibF4/include/REL/Relocation.h")
   message(FATAL_ERROR "CommonLibF4VR path not found in '${COMMON_LIB_F4VR_PATH_SELECTED}'")
 endif()
+set(ROCK_PROVIDER_SDK_INCLUDE_DIR
+  "${WORKSPACE_ROOT}/main_projects/ROCK/SDK/ROCK/include"
+)
+if(NOT EXISTS "${ROCK_PROVIDER_SDK_INCLUDE_DIR}/ROCKProviderApi.h")
+  message(FATAL_ERROR
+    "ROCK provider SDK not found in '${ROCK_PROVIDER_SDK_INCLUDE_DIR}'"
+  )
+endif()
 
 project(${NAME} VERSION ${VERSION} LANGUAGES CXX)
 
@@ -80,8 +88,14 @@ target_compile_options(ROCKInteractiveObjectsCore PRIVATE
 )
 
 add_library(${PROJECT_NAME} SHARED
+  "${SOURCE_DIR}/api/RockApiClient.cpp"
+  "${SOURCE_DIR}/api/RockApiClient.h"
   "${SOURCE_DIR}/InteractiveObjectsMain.cpp"
   "${SOURCE_DIR}/PCH.h"
+  "${SOURCE_DIR}/runtime/InteractiveObjectRuntime.cpp"
+  "${SOURCE_DIR}/runtime/InteractiveObjectRuntime.h"
+  "${SOURCE_DIR}/runtime/NativeOpenCloseHook.cpp"
+  "${SOURCE_DIR}/runtime/NativeOpenCloseHook.h"
   "${SOURCE_DIR}/support/Logger.h"
   "${BUILD_DIR}/include/Version.h"
   "${BUILD_DIR}/version.rc"
@@ -97,6 +111,7 @@ target_compile_definitions(${PROJECT_NAME} PRIVATE
 )
 target_include_directories(${PROJECT_NAME} PRIVATE
   "${BUILD_DIR}/include"
+  "${ROCK_PROVIDER_SDK_INCLUDE_DIR}"
   "${SOURCE_DIR}"
 )
 

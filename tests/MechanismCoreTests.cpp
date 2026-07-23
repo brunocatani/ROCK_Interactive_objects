@@ -271,6 +271,9 @@ namespace
             state.beginPlayerDrive(0.25),
             "player can acquire a finite mechanism state");
         check(
+            !state.shouldApplyPlayerPose(),
+            "ROCK remains the only scene writer during physical drive");
+        check(
             state.applyPlayerTarget(0.75, 0.5),
             "player drive accepts a finite target");
         checkNear(state.qVelocity(), 1.0, 1.0e-9, "drive records scalar velocity");

@@ -78,7 +78,12 @@ namespace rock_interactive_objects::mechanism
 
     bool MechanismState::shouldApplyPlayerPose() const noexcept
     {
-        return authority_ == MechanismAuthority::PlayerDriven ||
-               authority_ == MechanismAuthority::PlayerLatched;
+        /*
+         * ROCK owns both the collider and the live scene transform while the
+         * mechanism is physically held. The addon becomes the scene writer
+         * only after ROCK publishes the latched coordinate and has restored
+         * the target's original keyframed motion.
+         */
+        return authority_ == MechanismAuthority::PlayerLatched;
     }
 }

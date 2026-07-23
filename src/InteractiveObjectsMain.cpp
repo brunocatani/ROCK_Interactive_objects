@@ -1,6 +1,8 @@
 #include "PCH.h"
 
 #include "mechanism/CuratedCatalog.h"
+#include "runtime/InteractiveObjectRuntime.h"
+#include "runtime/NativeOpenCloseHook.h"
 
 #include <Windows.h>
 
@@ -35,6 +37,34 @@ namespace
             return false;
         }
         return true;
+    }
+
+    void f4seMessageHandler(
+        F4SE::MessagingInterface::Message* message) noexcept
+    {
+        if (!message) {
+            return;
+        }
+
+        auto& runtime =
+            rock_interactive_objects::InteractiveObjectRuntime::get();
+        switch (message->type) {
+        case F4SE::MessagingInterface::kGameLoaded:
+            runtime.onRockAvailable();
+            break;
+        case F4SE::MessagingInterface::kGameDataReady:
+            runtime.onGameDataReady();
+            break;
+        case F4SE::MessagingInterface::kPreLoadGame:
+            runtime.onPreLoadGame();
+            break;
+        case F4SE::MessagingInterface::kPostLoadGame:
+        case F4SE::MessagingInterface::kNewGame:
+            runtime.onGameSessionReady();
+            break;
+        default:
+            break;
+        }
     }
 }
 extern "C" DLLEXPORT bool F4SEAPI F4SEPlugin_Query(
@@ -120,11 +150,25 @@ extern "C" DLLEXPORT bool F4SEAPI F4SEPlugin_Load(
             return false;
         }
 
+        const auto* messaging = F4SE::GetMessagingInterface();
+        if (!messaging ||
+            !messaging->RegisterListener(f4seMessageHandler)) {
+            rock_interactive_objects::logger::critical(
+                "F4SE messaging registration failed.");
+            return false;
+        }
+
+        F4SE::AllocTrampoline(256);
+        if (!rock_interactive_objects::
+                native_open_close_hook::install()) {
+            return false;
+        }
+
         const auto catalog =
             rock_interactive_objects::mechanism::curatedCatalog();
         rock_interactive_objects::logger::info(
             "ROCK Interactive Objects loaded correctly with {} validated "
-            "mechanisms; ROCK runtime integration is intentionally inactive.",
+            "mechanisms; waiting for ROCK V1 and a live game session.",
             catalog.size());
         return true;
     } catch (const std::exception& error) {

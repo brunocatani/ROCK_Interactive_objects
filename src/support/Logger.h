@@ -44,6 +44,26 @@ namespace rock_interactive_objects::logger
     }
 
     template <class... Args>
+    void warn(spdlog::format_string_t<Args...> format, Args&&... args)
+    {
+        if (instance) {
+            instance->warn(
+                format,
+                std::forward<Args>(args)...);
+        }
+    }
+
+    template <class... Args>
+    void error(spdlog::format_string_t<Args...> format, Args&&... args)
+    {
+        if (instance) {
+            instance->error(
+                format,
+                std::forward<Args>(args)...);
+        }
+    }
+
+    template <class... Args>
     void critical(spdlog::format_string_t<Args...> format, Args&&... args)
     {
         if (instance) {
