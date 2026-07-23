@@ -28,6 +28,42 @@ namespace rock_interactive_objects
         constexpr double kNativeStableRotationRadians = 0.002;
         constexpr std::size_t kMaximumCollisionSearchNodes = 64;
         constexpr std::uint8_t kReferenceLockFlagLocked = 1u << 0;
+        constexpr std::uintptr_t
+            kTesActivateEventSourceGetterRva = 0x0042'A390;
+        constexpr std::array<std::uint8_t, 6>
+            kTesActivateEventSourceGetterSignature{
+                0x48, 0x83, 0xEC, 0x28, 0x8B, 0x05
+            };
+
+        [[nodiscard]] RE::BSTEventSource<RE::TESActivateEvent>*
+        getTesActivateEventSourceFo4Vr() noexcept
+        {
+            /*
+             * CommonLibF4's TESActivateEvent source getter uses flat Address
+             * Library ID 166230, which has no entry in the FO4VR runtime
+             * database. The workspace mapping and direct Ghidra verification
+             * identify Fallout4VR.exe 1.2.72 RVA 0x42A390 as the equivalent
+             * zero-argument getter. F4SEPlugin_Query gates the executable to
+             * that exact version before this can run.
+             */
+            const auto address =
+                REL::Module::get().base() +
+                kTesActivateEventSourceGetterRva;
+            if (std::memcmp(
+                    reinterpret_cast<const void*>(address),
+                    kTesActivateEventSourceGetterSignature.data(),
+                    kTesActivateEventSourceGetterSignature.size()) != 0) {
+                logger::critical(
+                    "TESActivateEvent source getter preflight rejected "
+                    "Fallout4VR.exe RVA 0x{:X}.",
+                    kTesActivateEventSourceGetterRva);
+                return nullptr;
+            }
+
+            using Getter = RE::BSTEventSource<
+                RE::TESActivateEvent>* (*)();
+            return reinterpret_cast<Getter>(address)();
+        }
 
         [[nodiscard]] bool referenceAllowsPhysicalMechanism(
             RE::TESObjectREFR* reference) noexcept
@@ -568,7 +604,7 @@ namespace rock_interactive_objects
         if (_activationSinkRegistered) {
             return;
         }
-        auto* source = RE::TESActivateEvent::GetEventSource();
+        auto* source = getTesActivateEventSourceFo4Vr();
         if (!source) {
             logger::error(
                 "TESActivateEvent source is unavailable.");
