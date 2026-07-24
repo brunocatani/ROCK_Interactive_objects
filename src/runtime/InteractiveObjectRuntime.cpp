@@ -1008,6 +1008,13 @@ namespace rock_interactive_objects
             return;
         }
         scan.cellFormId = cell->GetFormID();
+        const bool traceInitialScan = !_hasScanSummary;
+        if (traceInitialScan) {
+            logger::info(
+                "Mechanism scan started cell=0x{:08X} referenceSlots={}.",
+                scan.cellFormId,
+                cell->references.size());
+        }
 
         std::array<TrackedMechanism,
             kMaximumTrackedMechanisms>
@@ -1050,6 +1057,12 @@ namespace rock_interactive_objects
                         reference->GetFormID(),
                         modelPath
                     };
+                    if (traceInitialScan) {
+                        logger::info(
+                            "Mechanism candidate form=0x{:08X} model='{}'.",
+                            reference->GetFormID(),
+                            modelPath);
+                    }
                 } else {
                     relevantModelLogOverflow = true;
                 }
@@ -1070,10 +1083,20 @@ namespace rock_interactive_objects
             }
             ++scan.curatedModelCount;
 
+            if (traceInitialScan) {
+                logger::info(
+                    "Mechanism probe form=0x{:08X} stage=policy.",
+                    reference->GetFormID());
+            }
             if (!referenceAllowsPhysicalMechanism(
                     reference.get())) {
                 ++scan.policyRejectedCount;
                 continue;
+            }
+            if (traceInitialScan) {
+                logger::info(
+                    "Mechanism probe form=0x{:08X} stage=scene-root.",
+                    reference->GetFormID());
             }
             auto* root = reference->Get3D();
             if (!root) {
@@ -1081,6 +1104,11 @@ namespace rock_interactive_objects
                 continue;
             }
 
+            if (traceInitialScan) {
+                logger::info(
+                    "Mechanism probe form=0x{:08X} stage=handle.",
+                    reference->GetFormID());
+            }
             RE::ObjectRefHandle handle{ reference.get() };
             const std::uint32_t nativeHandle =
                 handle.native_handle();
@@ -1104,6 +1132,13 @@ namespace rock_interactive_objects
                 const RE::BSFixedString nodeName{
                     definition.movingNode.data()
                 };
+                if (traceInitialScan) {
+                    logger::info(
+                        "Mechanism probe form=0x{:08X} stage=node "
+                        "name='{}'.",
+                        reference->GetFormID(),
+                        definition.movingNode);
+                }
                 auto* movingNode =
                     root->GetObjectByName(nodeName);
                 if (!movingNode || !movingNode->parent) {
@@ -1112,6 +1147,13 @@ namespace rock_interactive_objects
                 }
 
                 std::uint32_t bodyId = kInvalidBodyId;
+                if (traceInitialScan) {
+                    logger::info(
+                        "Mechanism probe form=0x{:08X} stage=collision "
+                        "node='{}'.",
+                        reference->GetFormID(),
+                        definition.movingNode);
+                }
                 auto* collisionObject =
                     findMovingCollisionObject(
                         movingNode,
@@ -1214,13 +1256,15 @@ namespace rock_interactive_objects
         }
         _scanOverflowLogged = overflow;
         if (recordScanSummary(scan)) {
-            for (std::size_t index = 0;
-                 index < relevantModelCount;
-                 ++index) {
-                logger::info(
-                    "Mechanism candidate form=0x{:08X} model='{}'.",
-                    relevantModels[index].formId,
-                    relevantModels[index].modelPath);
+            if (!traceInitialScan) {
+                for (std::size_t index = 0;
+                     index < relevantModelCount;
+                     ++index) {
+                    logger::info(
+                        "Mechanism candidate form=0x{:08X} model='{}'.",
+                        relevantModels[index].formId,
+                        relevantModels[index].modelPath);
+                }
             }
             if (relevantModelLogOverflow) {
                 logger::info(
