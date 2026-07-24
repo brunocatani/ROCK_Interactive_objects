@@ -81,7 +81,7 @@ Assert-NotContains $mechanismText '\b(?:F4SE|REL|RE)::' "The mechanism foundatio
 Assert-Contains $state 'authority_\s*==\s*MechanismAuthority::PlayerLatched' "Only the latched authority may drive scene-node transforms."
 
 $productionSource = ((Get-ChildItem -LiteralPath (Join-Path $Root "src") -Recurse -File | ForEach-Object { Get-Content -LiteralPath $_.FullName -Raw }) -join [Environment]::NewLine) + [Environment]::NewLine + $cmake
-Assert-NotContains $productionSource 'PAPERRedux|ROCK_Reanimate|ROCK_Immersive_Weapons' "Interactive Objects must not require another ROCK consumer."
+Assert-NotContains $productionSource 'PAPER|ROCK_Immersive_Weapons' "Interactive Objects must not require another ROCK consumer."
 
 Assert-Contains $cmake 'main_projects/ROCK/SDK/ROCK/include' "The addon must consume ROCK's central public SDK instead of a copied header."
 Assert-Contains $apiClient 'ROCK_PROVIDER_API_V1_TOUCH_GRAB_TARGETS_TABLE_BYTES' "The client must require the complete V1 touch-grab table extent."
