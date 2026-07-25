@@ -81,6 +81,46 @@ namespace rock_interactive_objects::mechanism
             SemanticProfileStatus::Valid) {
             return DefinitionStatus::InvalidSemanticProfile;
         }
+        if (validateMotionAudioProfile(
+                definition.audioProfile) !=
+            MotionAudioProfileStatus::Valid) {
+            return DefinitionStatus::InvalidAudioProfile;
+        }
+        switch (definition.nativeSemanticPolicy) {
+        case NativeSemanticPolicy::None:
+            break;
+        case NativeSemanticPolicy::
+            OpenCloseAtSettledEndpoints:
+        {
+            bool hasClosedEndpoint = false;
+            bool hasOpenEndpoint = false;
+            for (std::size_t index = 0;
+                 index <
+                    definition.semanticProfile.detentCount;
+                 ++index) {
+                const auto& detent =
+                    definition.semanticProfile.detents[
+                        index];
+                if (!detent.endpoint) {
+                    continue;
+                }
+                hasClosedEndpoint |=
+                    detent.q <=
+                        kNativeClosedEndpointMaximumQ;
+                hasOpenEndpoint |=
+                    detent.q >=
+                        kNativeOpenEndpointMinimumQ;
+            }
+            if (!hasClosedEndpoint || !hasOpenEndpoint) {
+                return DefinitionStatus::
+                    InvalidNativeSemanticPolicy;
+            }
+            break;
+        }
+        default:
+            return DefinitionStatus::
+                InvalidNativeSemanticPolicy;
+        }
         return DefinitionStatus::Valid;
     }
 
@@ -157,6 +197,11 @@ namespace rock_interactive_objects::mechanism
             return "invalid instance policy";
         case DefinitionStatus::InvalidSemanticProfile:
             return "invalid semantic profile";
+        case DefinitionStatus::InvalidAudioProfile:
+            return "invalid audio profile";
+        case DefinitionStatus::
+            InvalidNativeSemanticPolicy:
+            return "invalid native semantic policy";
         }
         return "unknown";
     }

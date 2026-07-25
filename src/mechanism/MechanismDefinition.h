@@ -1,6 +1,7 @@
 #pragma once
 
 #include "mechanism/MechanismSemantics.h"
+#include "mechanism/MotionAudioPolicy.h"
 #include "mechanism/MotionPath.h"
 
 #include <array>
@@ -14,6 +15,10 @@ namespace rock_interactive_objects::mechanism
         kMaximumAllowedBaseFormsPerDefinition = 16;
     inline constexpr std::size_t
         kMaximumExcludedReferencesPerDefinition = 16;
+    inline constexpr double
+        kNativeClosedEndpointMaximumQ = 0.1;
+    inline constexpr double
+        kNativeOpenEndpointMinimumQ = 0.9;
 
     enum class MechanismKind
     {
@@ -30,6 +35,12 @@ namespace rock_interactive_objects::mechanism
     enum class NativeRequestPolicy
     {
         YieldImmediately
+    };
+
+    enum class NativeSemanticPolicy : std::uint8_t
+    {
+        None,
+        OpenCloseAtSettledEndpoints
     };
 
     struct MechanismGeometry
@@ -69,6 +80,10 @@ namespace rock_interactive_objects::mechanism
         NativeRequestPolicy nativeRequestPolicy{ NativeRequestPolicy::YieldImmediately };
         MechanismInstancePolicy instancePolicy{};
         MechanismSemanticProfile semanticProfile{};
+        MotionAudioProfile audioProfile{};
+        NativeSemanticPolicy nativeSemanticPolicy{
+            NativeSemanticPolicy::None
+        };
         bool collisionFollowsMovingNode{};
         bool fixedAndMovingBodiesSharePhysicsSystem{};
     };
@@ -82,7 +97,9 @@ namespace rock_interactive_objects::mechanism
         InvalidGeometry,
         InvalidPath,
         InvalidInstancePolicy,
-        InvalidSemanticProfile
+        InvalidSemanticProfile,
+        InvalidAudioProfile,
+        InvalidNativeSemanticPolicy
     };
 
     [[nodiscard]] DefinitionStatus validateDefinition(

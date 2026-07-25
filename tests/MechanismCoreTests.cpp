@@ -5,6 +5,8 @@
 #include "mechanism/MechanismFit.h"
 #include "mechanism/MechanismSemantics.h"
 #include "mechanism/MechanismState.h"
+#include "mechanism/MotionAudioPolicy.h"
+#include "mechanism/NativeSemanticRequest.h"
 #include "mechanism/PersistedStateStore.h"
 
 #include <array>
@@ -284,6 +286,16 @@ namespace
             check(
                 stableDefinitionKey(*refrigerator) != 0,
                 "catalogue definitions expose stable persistence keys");
+            auto invalidNativeSemantics =
+                *refrigerator;
+            invalidNativeSemantics.semanticProfile.
+                detents[1].endpoint = false;
+            check(
+                validateDefinition(
+                    invalidNativeSemantics) ==
+                    DefinitionStatus::
+                        InvalidNativeSemanticPolicy,
+                "native open/close semantics require both endpoint detents");
         }
 
         const auto* ruinedRefrigerator01 = findCuratedMechanism(
@@ -800,6 +812,194 @@ namespace
             "settled state cannot be entered above the motion-stop band");
     }
 
+    void testMotionAudioPolicy()
+    {
+        MotionAudioProfile profile{
+            .source =
+                MotionAudioSource::
+                    NativeOpenCloseDescriptors
+        };
+        check(
+            validateMotionAudioProfile(profile) ==
+                MotionAudioProfileStatus::Valid,
+            "default motion-audio policy validates");
+        checkNear(
+            motionAudioVolume(profile, 0.0),
+            profile.minimumVolume,
+            1.0e-6,
+            "stationary audio maps to the bounded minimum volume");
+        checkNear(
+            motionAudioVolume(
+                profile,
+                profile.maximumSpeed),
+            profile.maximumVolume,
+            1.0e-6,
+            "maximum configured speed maps to maximum volume");
+        checkNear(
+            motionAudioVolume(
+                profile,
+                -profile.maximumSpeed),
+            profile.maximumVolume,
+            1.0e-6,
+            "audio volume uses absolute mechanism speed");
+        checkNear(
+            motionAudioVolume(
+                profile,
+                std::numeric_limits<double>::
+                    quiet_NaN()),
+            0.0,
+            1.0e-6,
+            "non-finite speed cannot reach the audio runtime");
+
+        auto invalid = profile;
+        invalid.maximumSpeed = invalid.minimumSpeed;
+        check(
+            validateMotionAudioProfile(invalid) ==
+                MotionAudioProfileStatus::
+                    InvalidSpeedRange,
+            "motion-audio speed range must be increasing");
+        invalid = profile;
+        invalid.maximumVolume =
+            invalid.minimumVolume - 0.01f;
+        check(
+            validateMotionAudioProfile(invalid) ==
+                MotionAudioProfileStatus::
+                    InvalidVolumeRange,
+            "motion-audio volume range must be increasing");
+        invalid = profile;
+        invalid.volumeUpdateEpsilon = 0.0f;
+        check(
+            validateMotionAudioProfile(invalid) ==
+                MotionAudioProfileStatus::
+                    InvalidUpdateEpsilon,
+            "motion-audio volume updates require a finite epsilon");
+        invalid = profile;
+        invalid.source =
+            static_cast<MotionAudioSource>(99);
+        check(
+            validateMotionAudioProfile(invalid) ==
+                MotionAudioProfileStatus::
+                    InvalidSource,
+            "motion-audio profiles reject unknown descriptor sources");
+    }
+
+    void testNativeSemanticRequest()
+    {
+        NativeSemanticRequestState state{};
+        check(
+            state.begin(
+                0x1234,
+                0x14,
+                7,
+                true,
+                10),
+            "native semantic request captures stable provenance");
+        check(
+            !state.readyToDispatch(11),
+            "native semantic dispatch waits for native authority");
+        check(
+            state.markNativeAuthorityReady(11),
+            "native authority release advances the semantic request");
+        check(
+            !state.readyToDispatch(11) &&
+                state.readyToDispatch(12),
+            "semantic dispatch waits one owner frame after authority release");
+
+        state.recordActivationResult(
+            true,
+            true,
+            12);
+        check(
+            state.stage() ==
+                NativeSemanticRequestStage::
+                    AwaitingDispatcherAcknowledgement,
+            "accepted activation requires the later dispatcher acknowledgement");
+        check(
+            state.observeDispatcher(
+                0x1234,
+                0x15) ==
+                NativeDispatcherObservation::External &&
+                state.active(),
+            "dispatcher acknowledgement requires the exact action reference");
+        check(
+            state.observeDispatcher(
+                0x1234,
+                0x14) ==
+                NativeDispatcherObservation::
+                    SelfAcknowledged &&
+                !state.active(),
+            "matching dispatcher provenance completes the self-issued request");
+
+        check(
+            state.begin(
+                0x1234,
+                0x14,
+                8,
+                false,
+                20),
+            "a completed semantic request permits a new lifecycle request");
+        check(
+            state.markNativeAuthorityReady(21),
+            "second request reaches native authority");
+        state.recordActivationResult(
+            false,
+            false,
+            22);
+        check(
+            state.failure() ==
+                NativeSemanticFailure::
+                    ActivationRejected,
+            "rejected native activation fails closed");
+        state.cancel();
+
+        check(
+            state.begin(
+                0x1234,
+                0x14,
+                9,
+                true,
+                30),
+            "activation-event failure scenario starts");
+        check(
+            state.markNativeAuthorityReady(31),
+            "activation-event failure scenario reaches native authority");
+        state.recordActivationResult(
+            true,
+            false,
+            32);
+        check(
+            state.failure() ==
+                NativeSemanticFailure::
+                    ActivationEventMissing,
+            "missing synchronous activation event fails closed");
+        state.cancel();
+
+        check(
+            state.begin(
+                0x1234,
+                0x14,
+                10,
+                false,
+                39),
+            "dispatcher-timeout scenario starts");
+        check(
+            state.markNativeAuthorityReady(40),
+            "dispatcher-timeout scenario reaches native authority");
+        state.recordActivationResult(
+            true,
+            true,
+            41);
+        check(
+            state.expire(45, 4) ==
+                NativeSemanticFailure::None,
+            "dispatcher acknowledgement keeps the full bounded frame window");
+        check(
+            state.expire(46, 4) ==
+                NativeSemanticFailure::
+                    DispatcherAcknowledgementTimedOut,
+            "dispatcher acknowledgement timeout fails closed");
+    }
+
     void testPersistenceStore()
     {
         PersistedStateStore store{};
@@ -868,6 +1068,8 @@ int main()
     testCompatibilityPackParser();
     testStatePolicy();
     testSemanticState();
+    testMotionAudioPolicy();
+    testNativeSemanticRequest();
     testPersistenceStore();
 
     if (failures != 0) {

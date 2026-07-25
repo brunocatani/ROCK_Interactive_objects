@@ -34,7 +34,9 @@ $exportsPath = Join-Path $Root "src\exports.def"
 $catalogPath = Join-Path $Root "src\mechanism\CuratedCatalog.cpp"
 $apiClientPath = Join-Path $Root "src\api\RockApiClient.cpp"
 $runtimePath = Join-Path $Root "src\runtime\InteractiveObjectRuntime.cpp"
+$motionAudioRuntimePath = Join-Path $Root "src\runtime\MotionAudioRuntime.cpp"
 $nativeHookPath = Join-Path $Root "src\runtime\NativeOpenCloseHook.cpp"
+$nativeSemanticRequestPath = Join-Path $Root "src\mechanism\NativeSemanticRequest.cpp"
 $statePath = Join-Path $Root "src\mechanism\MechanismState.cpp"
 $semanticPath = Join-Path $Root "src\mechanism\MechanismSemantics.cpp"
 $catalogIndexPath = Join-Path $Root "src\mechanism\CatalogIndex.cpp"
@@ -50,7 +52,9 @@ $exports = Get-Content -LiteralPath $exportsPath -Raw
 $catalog = Get-Content -LiteralPath $catalogPath -Raw
 $apiClient = Get-Content -LiteralPath $apiClientPath -Raw
 $runtime = Get-Content -LiteralPath $runtimePath -Raw
+$motionAudioRuntime = Get-Content -LiteralPath $motionAudioRuntimePath -Raw
 $nativeHook = Get-Content -LiteralPath $nativeHookPath -Raw
+$nativeSemanticRequest = Get-Content -LiteralPath $nativeSemanticRequestPath -Raw
 $state = Get-Content -LiteralPath $statePath -Raw
 $semantics = Get-Content -LiteralPath $semanticPath -Raw
 $catalogIndex = Get-Content -LiteralPath $catalogIndexPath -Raw
@@ -130,7 +134,7 @@ Assert-Contains $runtime "kTesActivateEventSourceGetterRva\s*=\s*0x0042'A390" "N
 Assert-Contains $runtime 'kTesActivateEventSourceGetterSignature' "The fixed FO4VR event-source getter must have an instruction-signature preflight."
 Assert-Contains $runtime 'getTesActivateEventSourceFo4Vr\(\)' "Native activation takeover must register with the FO4VR engine activation event."
 Assert-NotContains $runtime 'TESActivateEvent::GetEventSource\(\)' "The unmapped flat Address Library event-source getter must not be invoked in FO4VR."
-Assert-Contains $runtime 'std::atomic<std::uint32_t>::is_always_lock_free' "Cross-thread native notifications must use a lock-free fixed-capacity mailbox."
+Assert-Contains $runtime 'std::atomic<std::uint64_t>::is_always_lock_free' "Cross-thread native notifications must use a lock-free fixed-capacity target/action mailbox."
 Assert-Contains $runtime 'consumePendingNativeRequests\(\)' "Native notifications must be consumed on ROCK's owner-frame path."
 Assert-Contains $runtime '(?s)_pendingNativeRequestOverflow\.exchange.+_persisted\.clear\(\).+requestNativeTakeover' "Mailbox overflow must fail closed by invalidating persistence and yielding every tracked mechanism."
 Assert-NotContains $runtime '_sessionActive' "ROCK's provider lifecycle must be the sole gameplay-readiness authority."
@@ -141,6 +145,20 @@ Assert-Contains $nativeHook "0x0014'9840" "The hook must retain the verified Fal
 Assert-Contains $nativeHook 'decodeDirectCallTarget\(address\)' "Every native dispatcher callsite must be validated before patching."
 Assert-Contains $nativeHook 'trampoline\.write_call<5>' "The native dispatcher must be observed through its verified direct callsites."
 Assert-Contains $nativeHook '(?s)queueNativeOpenCloseRequest\(.+?original\(reference, activator\)' "The hook must notify before preserving Bethesda's native dispatcher."
+Assert-Contains $runtime 'REL::ID\(1480253\)' "Semantic requests must recheck the verified native open-state query."
+Assert-Contains $runtime '(?s)_selfDispatchFormId\.\s*compare_exchange_strong.+?ActivateRef\(.+?1,\s*false,\s*false,\s*false\)' "Self-issued semantics must arm provenance before invoking the normal native activation path."
+Assert-Contains $runtime '_selfDispatchActivationEventSeen\.load' "Self-issued activation must require the synchronous TESActivateEvent acknowledgement."
+Assert-Contains $runtime 'acknowledgeSelfIssuedDispatcher\(' "Self-issued activation must require the later native dispatcher acknowledgement."
+Assert-Contains $nativeSemanticRequest 'frame\s*>\s*state_\.authorityReadyFrame' "Self-issued activation must wait one owner frame after ROCK authority is gone."
+Assert-Contains $nativeSemanticRequest 'DispatcherAcknowledgementTimedOut' "Self-issued activation acknowledgement must have a bounded fail-closed timeout."
+Assert-Contains $motionAudioRuntime 'REL::ID\(160635\)' "Motion audio must use the verified descriptor-following playback path."
+Assert-Contains $motionAudioRuntime 'REL::ID\(910376\)' "Descriptor resolution must use the verified VR listener distance instead of a guessed constant."
+Assert-Contains $motionAudioRuntime 'using PlayFollowingDescriptor = void \(\*\)' "The verified playback helper has a void ABI; success must come from its output handle."
+Assert-Contains $motionAudioRuntime 'REL::ID\(422259\)' "Motion audio volume must use the verified FO4VR sound-handle ABI."
+Assert-Contains $motionAudioRuntime 'FadeOutAndRelease' "Motion audio handles must be released on stop and lifecycle cleanup."
+Assert-Contains $motionAudioRuntime '(?s)door->loopSound.+door->openSound.+door->closeSound' "Door motion audio must prefer authored loop descriptors and preserve native one-shot fallbacks."
+Assert-Contains $runtime '(?s)clearTrackedState\(\).+?stopAllMotionAudio' "Tracked-state teardown must release every live sound handle."
+Assert-Contains $runtime '(?s)prepareNativeTakeover\(.+?stopMotionAudio' "Every native takeover must release motion-audio ownership."
 Assert-Contains $runtime 'GetTESModel\(\)' "Curated mechanisms must be matched from the live reference model."
 Assert-Contains $runtime 'GetObjectByName\(' "Curated mechanisms must resolve their verified moving node."
 Assert-Contains $runtime 'spSystem->GetBodyId' "Published targets must name the exact collision body under the moving node."
@@ -153,6 +171,7 @@ Assert-Contains $runtime '(?s)ROCK gameplay writes blocked.+NativeTakeoverDispos
 Assert-Contains $runtime '(?s)native open/close request.+NativeTakeoverDisposition::\s*ExternalAuthority|NativeTakeoverDisposition::\s*ExternalAuthority.+native open/close request' "Observed native requests must use destructive external-authority takeover."
 Assert-Contains $runtime 'preservingLifecycleLatch' "Serialization must retain a lifecycle-safety latch while live authority is temporarily native."
 Assert-Contains $runtime 'was superseded by external' "An external request must upgrade and invalidate an in-flight lifecycle yield."
+Assert-Contains $runtime 'selfIssuedSupersedesLifecycle' "A self-issued native semantic action must invalidate a sibling mechanism's stale lifecycle latch."
 Assert-Contains $serializationRegistration 'SetUniqueID' "The addon must own a stable F4SE serialization identity."
 Assert-Contains $serializationRegistration 'SetSaveCallback' "Partial coordinates must register an F4SE save callback."
 Assert-Contains $serializationRegistration 'SetLoadCallback' "Partial coordinates must register an F4SE load callback."

@@ -6,7 +6,9 @@
 #include "mechanism/MathTypes.h"
 #include "mechanism/MechanismSemantics.h"
 #include "mechanism/MechanismState.h"
+#include "mechanism/NativeSemanticRequest.h"
 #include "mechanism/PersistedStateStore.h"
+#include "runtime/MotionAudioRuntime.h"
 
 #include "RE/Fallout.h"
 
@@ -41,7 +43,8 @@ namespace rock_interactive_objects
                 serialization) noexcept;
         void onSerializationRevert() noexcept;
         void queueNativeOpenCloseRequest(
-            std::uint32_t referenceFormId) noexcept;
+            std::uint32_t referenceFormId,
+            std::uint32_t activatorFormId) noexcept;
 
         RE::BSEventNotifyControl ProcessEvent(
             const RE::TESActivateEvent& event,
@@ -59,7 +62,8 @@ namespace rock_interactive_objects
         enum class NativeTakeoverDisposition : std::uint8_t
         {
             ExternalAuthority,
-            LifecycleSafety
+            LifecycleSafety,
+            SelfIssuedSemantic
         };
 
         struct TrackedMechanism
@@ -76,6 +80,9 @@ namespace rock_interactive_objects
             std::uint32_t targetGeneration{ 0 };
             mechanism::MechanismState state{};
             mechanism::MechanismSemanticState semantic{};
+            mechanism::NativeSemanticRequestState
+                nativeSemanticRequest{};
+            MotionAudioRuntime motionAudio{};
             std::uint64_t lastProviderSequence{ 0 };
             std::uint64_t lastSemanticUpdateFrame{ 0 };
             rock::provider::RockProviderTouchGrabPhaseV1
@@ -152,6 +159,8 @@ namespace rock_interactive_objects
         void consumePendingNativeRequests() noexcept;
         void clearPendingNativeRequests() noexcept;
         void advanceNativeTakeovers() noexcept;
+        void dispatchReadyNativeSemanticRequests() noexcept;
+        void expireNativeSemanticRequests() noexcept;
         void publishTargets(
             const rock::provider::RockProviderFrameSnapshot&
                 snapshot) noexcept;
@@ -159,6 +168,24 @@ namespace rock_interactive_objects
         void recordSemanticUpdate(
             TrackedMechanism& tracked,
             const mechanism::SemanticUpdate& update) noexcept;
+        void updateMotionAudio(
+            TrackedMechanism& tracked,
+            const mechanism::MechanismDefinition& definition,
+            double normalizedVelocity,
+            const mechanism::SemanticUpdate& update) noexcept;
+        void stopMotionAudio(
+            TrackedMechanism& tracked,
+            std::uint16_t fadeOutMilliseconds) noexcept;
+        void stopAllMotionAudio(
+            std::uint16_t fadeOutMilliseconds) noexcept;
+        void stageNativeSemanticRequest(
+            TrackedMechanism& tracked,
+            const mechanism::SemanticEvent& event) noexcept;
+        void markNativeSemanticAuthorityReady(
+            TrackedMechanism& tracked) noexcept;
+        [[nodiscard]] bool acknowledgeSelfIssuedDispatcher(
+            std::uint32_t referenceFormId,
+            std::uint32_t activatorFormId) noexcept;
         void captureTrackedPersistence() noexcept;
         void persistTracked(
             const TrackedMechanism& tracked) noexcept;
@@ -198,12 +225,18 @@ namespace rock_interactive_objects
          * mutator of tracked mechanism state.
          */
         std::array<
-            std::atomic<std::uint32_t>,
+            std::atomic<std::uint64_t>,
             kMaximumPendingNativeRequests>
-            _pendingNativeFormIds{};
+            _pendingNativeRequests{};
         std::atomic_bool _pendingNativeRequestOverflow{
             false
         };
+        std::atomic<std::uint32_t>
+            _selfDispatchFormId{ 0 };
+        std::atomic<std::uint32_t>
+            _selfDispatchActivatorFormId{ 0 };
+        std::atomic<std::uint32_t>
+            _selfDispatchActivationEventSeen{ 0 };
         std::size_t _trackedCount{ 0 };
         std::uint32_t _nextTargetGeneration{ 1 };
         std::uint64_t _callbackFrameCounter{ 0 };

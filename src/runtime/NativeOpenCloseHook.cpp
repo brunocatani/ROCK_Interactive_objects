@@ -85,7 +85,10 @@ namespace rock_interactive_objects::native_open_close_hook
             if (reference) {
                 InteractiveObjectRuntime::get().
                     queueNativeOpenCloseRequest(
-                        reference->GetFormID());
+                        reference->GetFormID(),
+                        activator ?
+                            activator->GetFormID() :
+                            0);
             }
 
             const auto original =

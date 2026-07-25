@@ -25,6 +25,10 @@ namespace rock_interactive_objects
         constexpr std::uint32_t kNativeTakeoverMinimumFrames = 12;
         constexpr std::uint32_t kNativeTakeoverStableFrames = 8;
         constexpr std::uint32_t kNativeYieldWaitFrames = 8;
+        constexpr std::uint64_t
+            kNativeSemanticAcknowledgementFrames = 4;
+        constexpr std::uint16_t
+            kForcedAudioCleanupMilliseconds = 0;
         constexpr double kNativeStableTranslation = 0.002;
         constexpr double kNativeStableRotationRadians = 0.002;
         constexpr std::size_t kMaximumCollisionSearchNodes = 64;
@@ -35,6 +39,49 @@ namespace rock_interactive_objects
             kTesActivateEventSourceGetterSignature{
                 0x48, 0x83, 0xEC, 0x28, 0x8B, 0x05
             };
+
+        enum class NativeOpenState : std::int32_t
+        {
+            None = 0,
+            Open = 1,
+            Opening = 2,
+            Closed = 3,
+            Closing = 4
+        };
+
+        [[nodiscard]] NativeOpenState nativeOpenState(
+            const RE::TESObjectREFR* reference) noexcept
+        {
+            /*
+             * FO4VR 1.2.72 ID 1480253 / RVA 0x14A5E0 is
+             * BGSOpenCloseForm::GetOpenState(TESObjectREFR*).
+             * The native dispatcher uses the same function before
+             * choosing its open or close handler.
+             */
+            using GetOpenState = NativeOpenState (*)(
+                const RE::TESObjectREFR*);
+            static REL::Relocation<GetOpenState>
+                getOpenState{ REL::ID(1480253) };
+            return reference ?
+                getOpenState(reference) :
+                NativeOpenState::None;
+        }
+
+        [[nodiscard]] bool nativeStateAlreadyMatches(
+            const NativeOpenState state,
+            const bool desiredOpen) noexcept
+        {
+            return desiredOpen ?
+                state == NativeOpenState::Open :
+                state == NativeOpenState::Closed;
+        }
+
+        [[nodiscard]] bool nativeStateTransitioning(
+            const NativeOpenState state) noexcept
+        {
+            return state == NativeOpenState::Opening ||
+                   state == NativeOpenState::Closing;
+        }
 
         [[nodiscard]] constexpr char asciiLower(
             const char value) noexcept
@@ -610,18 +657,24 @@ namespace rock_interactive_objects
 
     void InteractiveObjectRuntime::
     queueNativeOpenCloseRequest(
-        const std::uint32_t referenceFormId) noexcept
+        const std::uint32_t referenceFormId,
+        const std::uint32_t activatorFormId) noexcept
     {
         static_assert(
-            std::atomic<std::uint32_t>::is_always_lock_free);
+            std::atomic<std::uint64_t>::is_always_lock_free);
         if (referenceFormId == 0) {
             return;
         }
+        const std::uint64_t encoded =
+            (static_cast<std::uint64_t>(
+                 activatorFormId) <<
+                32) |
+            referenceFormId;
 
-        for (auto& slot : _pendingNativeFormIds) {
+        for (auto& slot : _pendingNativeRequests) {
             auto pending =
                 slot.load(std::memory_order_acquire);
-            if (pending == referenceFormId) {
+            if (pending == encoded) {
                 return;
             }
             if (pending != 0) {
@@ -629,12 +682,12 @@ namespace rock_interactive_objects
             }
             if (slot.compare_exchange_strong(
                     pending,
-                    referenceFormId,
+                    encoded,
                     std::memory_order_release,
                     std::memory_order_relaxed)) {
                 return;
             }
-            if (pending == referenceFormId) {
+            if (pending == encoded) {
                 return;
             }
         }
@@ -756,8 +809,35 @@ namespace rock_interactive_objects
             if (!activated) {
                 return RE::BSEventNotifyControl::kContinue;
             }
+            auto* actionRef = event.actionRef.get();
+            const auto expectedFormId =
+                _selfDispatchFormId.load(
+                    std::memory_order_acquire);
+            if (expectedFormId != 0 &&
+                activated->GetFormID() ==
+                    expectedFormId &&
+                actionRef &&
+                actionRef->GetFormID() ==
+                    _selfDispatchActivatorFormId.load(
+                        std::memory_order_relaxed)) {
+                /*
+                 * ActivateRef emits this event synchronously before the
+                 * form activation virtual reaches the open/close
+                 * dispatcher. Only the owner-frame call window arms these
+                 * atomics, so a matching target/action pair is the first
+                 * acknowledgement of our own request rather than external
+                 * authority.
+                 */
+                _selfDispatchActivationEventSeen.store(
+                    1,
+                    std::memory_order_release);
+                return RE::BSEventNotifyControl::kContinue;
+            }
             queueNativeOpenCloseRequest(
-                activated->GetFormID());
+                activated->GetFormID(),
+                actionRef ?
+                    actionRef->GetFormID() :
+                    0);
         } catch (const std::exception& error) {
             logger::error(
                 "Native activation boundary failed: {}.",
@@ -941,6 +1021,8 @@ namespace rock_interactive_objects
          */
         consumePendingNativeRequests();
         advanceNativeTakeovers();
+        dispatchReadyNativeSemanticRequests();
+        expireNativeSemanticRequests();
         advanceLatchedSemantics(snapshot);
         if (frameAllowsSceneWrites(snapshot)) {
             applyLatchedPoses();
@@ -975,12 +1057,37 @@ namespace rock_interactive_objects
             }
         }
 
-        for (auto& slot : _pendingNativeFormIds) {
-            const auto referenceFormId =
+        for (auto& slot : _pendingNativeRequests) {
+            const auto encoded =
                 slot.exchange(
                     0,
                     std::memory_order_acq_rel);
-            if (referenceFormId == 0) {
+            if (encoded == 0) {
+                continue;
+            }
+            const auto referenceFormId =
+                static_cast<std::uint32_t>(encoded);
+            const auto activatorFormId =
+                static_cast<std::uint32_t>(
+                    encoded >> 32);
+            if (acknowledgeSelfIssuedDispatcher(
+                    referenceFormId,
+                    activatorFormId)) {
+                for (std::size_t index = 0;
+                     index < _trackedCount;
+                     ++index) {
+                    auto& tracked = _tracked[index];
+                    if (tracked.active &&
+                        tracked.referenceFormId ==
+                            referenceFormId) {
+                        requestNativeTakeover(
+                            tracked,
+                            NativeTakeoverDisposition::
+                                SelfIssuedSemantic,
+                            "self-issued native open/close "
+                            "acknowledgement");
+                    }
+                }
                 continue;
             }
             static_cast<void>(
@@ -1006,7 +1113,7 @@ namespace rock_interactive_objects
     void InteractiveObjectRuntime::
     clearPendingNativeRequests() noexcept
     {
-        for (auto& slot : _pendingNativeFormIds) {
+        for (auto& slot : _pendingNativeRequests) {
             static_cast<void>(
                 slot.exchange(
                     0,
@@ -1015,6 +1122,15 @@ namespace rock_interactive_objects
         _pendingNativeRequestOverflow.store(
             false,
             std::memory_order_release);
+        _selfDispatchFormId.store(
+            0,
+            std::memory_order_release);
+        _selfDispatchActivatorFormId.store(
+            0,
+            std::memory_order_relaxed);
+        _selfDispatchActivationEventSeen.store(
+            0,
+            std::memory_order_relaxed);
     }
 
     void InteractiveObjectRuntime::clearPublishedTargets() noexcept
@@ -1041,6 +1157,8 @@ namespace rock_interactive_objects
 
     void InteractiveObjectRuntime::clearTrackedState() noexcept
     {
+        stopAllMotionAudio(
+            kForcedAudioCleanupMilliseconds);
         _tracked = {};
         _trackedCount = 0;
         _lastCellIdentity = 0;
@@ -1090,6 +1208,8 @@ namespace rock_interactive_objects
         auto* cell = player ? player->GetParentCell() : nullptr;
         ScanSummary scan{};
         if (!cell || !_catalogIndex.ready()) {
+            stopAllMotionAudio(
+                kForcedAudioCleanupMilliseconds);
             _tracked = {};
             _trackedCount = 0;
             static_cast<void>(
@@ -1421,6 +1541,38 @@ namespace rock_interactive_objects
             }
         }
 
+        for (std::size_t previousIndex = 0;
+             previousIndex < _trackedCount;
+             ++previousIndex) {
+            auto& previous = _tracked[previousIndex];
+            if (!previous.active ||
+                !previous.motionAudio.active()) {
+                continue;
+            }
+            bool retained = false;
+            for (std::size_t discoveredIndex = 0;
+                 discoveredIndex < discoveredCount;
+                 ++discoveredIndex) {
+                const auto& candidate =
+                    discovered[discoveredIndex];
+                if (candidate.active &&
+                    candidate.targetId ==
+                        previous.targetId &&
+                    candidate.targetGeneration ==
+                        previous.targetGeneration &&
+                    candidate.collisionObjectIdentity ==
+                        previous.collisionObjectIdentity) {
+                    retained = true;
+                    break;
+                }
+            }
+            if (!retained) {
+                stopMotionAudio(
+                    previous,
+                    kForcedAudioCleanupMilliseconds);
+            }
+        }
+
         _tracked = discovered;
         _trackedCount = discoveredCount;
         scan.trackedCount = discoveredCount;
@@ -1675,6 +1827,11 @@ namespace rock_interactive_objects
                             tracked.targetGeneration);
                     tracked.lastSemanticUpdateFrame =
                         _callbackFrameCounter;
+                    updateMotionAudio(
+                        tracked,
+                        definition,
+                        qVelocity,
+                        semanticUpdate);
                     recordSemanticUpdate(
                         tracked,
                         semanticUpdate);
@@ -1690,6 +1847,11 @@ namespace rock_interactive_objects
                                 Invalidated) {
                     const auto semanticUpdate =
                         tracked.semantic.invalidate(false);
+                    updateMotionAudio(
+                        tracked,
+                        definition,
+                        0.0,
+                        semanticUpdate);
                     recordSemanticUpdate(
                         tracked,
                         semanticUpdate);
@@ -1752,6 +1914,11 @@ namespace rock_interactive_objects
                 tracked.targetGeneration);
             tracked.lastSemanticUpdateFrame =
                 _callbackFrameCounter;
+            updateMotionAudio(
+                tracked,
+                definition,
+                0.0,
+                update);
             recordSemanticUpdate(tracked, update);
             persistTracked(tracked);
         }
@@ -1835,6 +2002,19 @@ namespace rock_interactive_objects
                         NativeTakeoverDisposition::
                             LifecycleSafety &&
                     tracked.resumeLatchedAfterNativeSettle;
+                if (tracked.nativeSemanticRequest.active()) {
+                    const auto request =
+                        tracked.nativeSemanticRequest.snapshot();
+                    logger::error(
+                        "Native semantic request failed closed "
+                        "because native motion settled before "
+                        "acknowledgement form=0x{:08X} "
+                        "stage={}.",
+                        request.referenceFormId,
+                        mechanism::toString(
+                            request.stage));
+                    tracked.nativeSemanticRequest.cancel();
+                }
                 const double settledNativeQ =
                     tracked.state.q();
                 tracked.nativeTakeoverActive = false;
@@ -1911,6 +2091,219 @@ namespace rock_interactive_objects
                         tracked.state.q());
                 }
             }
+        }
+    }
+
+    void InteractiveObjectRuntime::
+    dispatchReadyNativeSemanticRequests() noexcept
+    {
+        for (std::size_t index = 0;
+             index < _trackedCount;
+             ++index) {
+            auto& tracked = _tracked[index];
+            if (!tracked.active ||
+                !tracked.nativeTakeoverActive ||
+                tracked.nativeTakeoverDisposition !=
+                    NativeTakeoverDisposition::
+                        SelfIssuedSemantic ||
+                !tracked.nativeSemanticRequest.
+                    readyToDispatch(
+                        _callbackFrameCounter)) {
+                continue;
+            }
+
+            const auto request =
+                tracked.nativeSemanticRequest.snapshot();
+            ResolvedMechanism resolved{};
+            if (!resolveTracked(tracked, resolved) ||
+                !resolved.reference ||
+                resolved.reference->GetFormID() !=
+                    request.referenceFormId) {
+                tracked.nativeSemanticRequest.cancel();
+                _forceRescan = true;
+                logger::error(
+                    "Native semantic request cancelled "
+                    "because its live reference could not be "
+                    "resolved: form=0x{:08X} "
+                    "sourceGeneration={}.",
+                    request.referenceFormId,
+                    request.sourceGeneration);
+                continue;
+            }
+
+            const auto state =
+                nativeOpenState(resolved.reference.get());
+            if (nativeStateAlreadyMatches(
+                    state,
+                    request.desiredOpen)) {
+                tracked.nativeSemanticRequest.
+                    completeWithoutDispatch();
+                logger::info(
+                    "Native semantic request became "
+                    "unnecessary before dispatch "
+                    "form=0x{:08X} desired={}.",
+                    request.referenceFormId,
+                    request.desiredOpen ?
+                        "open" :
+                        "closed");
+                continue;
+            }
+            if (state == NativeOpenState::None ||
+                nativeStateTransitioning(state)) {
+                tracked.nativeSemanticRequest.cancel();
+                logger::error(
+                    "Native semantic request failed closed "
+                    "before dispatch form=0x{:08X}: "
+                    "openState={}.",
+                    request.referenceFormId,
+                    static_cast<std::int32_t>(state));
+                continue;
+            }
+
+            auto* player =
+                RE::PlayerCharacter::GetSingleton();
+            if (!player ||
+                player->GetFormID() !=
+                    request.actionRefFormId) {
+                tracked.nativeSemanticRequest.cancel();
+                logger::error(
+                    "Native semantic request failed closed "
+                    "because its action reference changed "
+                    "form=0x{:08X} expectedAction=0x{:08X}.",
+                    request.referenceFormId,
+                    request.actionRefFormId);
+                continue;
+            }
+
+            _selfDispatchActivatorFormId.store(
+                request.actionRefFormId,
+                std::memory_order_relaxed);
+            _selfDispatchActivationEventSeen.store(
+                0,
+                std::memory_order_relaxed);
+            std::uint32_t expectedIdle = 0;
+            if (!_selfDispatchFormId.
+                    compare_exchange_strong(
+                        expectedIdle,
+                        request.referenceFormId,
+                        std::memory_order_release,
+                        std::memory_order_relaxed)) {
+                _selfDispatchActivatorFormId.store(
+                    0,
+                    std::memory_order_relaxed);
+                tracked.nativeSemanticRequest.cancel();
+                logger::critical(
+                    "Native semantic provenance window was "
+                    "already occupied by form=0x{:08X}; "
+                    "request for form=0x{:08X} failed closed.",
+                    expectedIdle,
+                    request.referenceFormId);
+                continue;
+            }
+
+            bool accepted = false;
+            try {
+                /*
+                 * FO4VR ID 753531 / RVA 0x3F4A60. Verified
+                 * ordinary callers use count=1, no object override,
+                 * and false for default-only, script, and looping.
+                 */
+                accepted =
+                    resolved.reference->ActivateRef(
+                        player,
+                        nullptr,
+                        1,
+                        false,
+                        false,
+                        false);
+            } catch (const std::exception& error) {
+                logger::error(
+                    "Native semantic ActivateRef boundary "
+                    "failed for form=0x{:08X}: {}.",
+                    request.referenceFormId,
+                    error.what());
+            } catch (...) {
+                logger::error(
+                    "Native semantic ActivateRef boundary "
+                    "failed for form=0x{:08X}.",
+                    request.referenceFormId);
+            }
+
+            const bool activationEventSeen =
+                _selfDispatchActivationEventSeen.load(
+                    std::memory_order_acquire) != 0;
+            _selfDispatchFormId.store(
+                0,
+                std::memory_order_release);
+            _selfDispatchActivatorFormId.store(
+                0,
+                std::memory_order_relaxed);
+            _selfDispatchActivationEventSeen.store(
+                0,
+                std::memory_order_relaxed);
+
+            tracked.nativeSemanticRequest.
+                recordActivationResult(
+                    accepted,
+                    activationEventSeen,
+                    _callbackFrameCounter);
+            if (tracked.nativeSemanticRequest.failed()) {
+                const auto failure =
+                    tracked.nativeSemanticRequest.failure();
+                logger::error(
+                    "Native semantic request failed closed "
+                    "form=0x{:08X} desired={} reason={}.",
+                    request.referenceFormId,
+                    request.desiredOpen ?
+                        "open" :
+                        "closed",
+                    mechanism::toString(failure));
+                tracked.nativeSemanticRequest.cancel();
+                continue;
+            }
+            logger::info(
+                "Native semantic ActivateRef accepted "
+                "form=0x{:08X} desired={}; activation event "
+                "acknowledged, awaiting dispatcher mailbox.",
+                request.referenceFormId,
+                request.desiredOpen ?
+                    "open" :
+                    "closed");
+        }
+    }
+
+    void InteractiveObjectRuntime::
+    expireNativeSemanticRequests() noexcept
+    {
+        for (std::size_t index = 0;
+             index < _trackedCount;
+             ++index) {
+            auto& tracked = _tracked[index];
+            if (!tracked.active) {
+                continue;
+            }
+            const auto request =
+                tracked.nativeSemanticRequest.snapshot();
+            const auto failure =
+                tracked.nativeSemanticRequest.expire(
+                    _callbackFrameCounter,
+                    kNativeSemanticAcknowledgementFrames);
+            if (failure ==
+                mechanism::NativeSemanticFailure::None) {
+                continue;
+            }
+            logger::error(
+                "Native semantic request failed closed "
+                "form=0x{:08X} desired={} reason={} "
+                "dispatchFrame={} currentFrame={}.",
+                request.referenceFormId,
+                request.desiredOpen ?
+                    "open" :
+                    "closed",
+                mechanism::toString(failure),
+                request.dispatchFrame,
+                _callbackFrameCounter);
+            tracked.nativeSemanticRequest.cancel();
         }
     }
 
@@ -2138,7 +2531,255 @@ namespace rock_interactive_objects
                     event.direction),
                 event.q,
                 event.qVelocity);
+            if (event.kind ==
+                mechanism::SemanticEventKind::
+                    EndpointSettled) {
+                stageNativeSemanticRequest(
+                    tracked,
+                    event);
+            }
         }
+    }
+
+    void InteractiveObjectRuntime::updateMotionAudio(
+        TrackedMechanism& tracked,
+        const mechanism::MechanismDefinition& definition,
+        const double normalizedVelocity,
+        const mechanism::SemanticUpdate& update) noexcept
+    {
+        ResolvedMechanism resolved{};
+        const bool resolvedLive =
+            resolveTracked(tracked, resolved);
+        const auto result = tracked.motionAudio.update(
+            resolvedLive ? resolved.reference.get() : nullptr,
+            resolvedLive ? resolved.movingNode : nullptr,
+            definition.audioProfile,
+            update,
+            tracked.semantic.direction(),
+            normalizedVelocity,
+            tracked.targetGeneration);
+        switch (result) {
+        case MotionAudioUpdateResult::Started:
+        case MotionAudioUpdateResult::Replaced:
+        case MotionAudioUpdateResult::Stopped:
+            logger::info(
+                "Mechanism motion audio form=0x{:08X} "
+                "definition='{}' state={}.",
+                tracked.referenceFormId,
+                definition.identifier,
+                toString(result));
+            break;
+        case MotionAudioUpdateResult::
+            DescriptorUnavailable:
+            logger::info(
+                "Mechanism motion audio form=0x{:08X} "
+                "definition='{}' has no compatible native "
+                "descriptor for direction={}.",
+                tracked.referenceFormId,
+                definition.identifier,
+                static_cast<std::int32_t>(
+                    tracked.semantic.direction()));
+            break;
+        case MotionAudioUpdateResult::PlaybackFailed:
+            logger::warn(
+                "Mechanism motion audio playback failed "
+                "form=0x{:08X} definition='{}'.",
+                tracked.referenceFormId,
+                definition.identifier);
+            break;
+        case MotionAudioUpdateResult::None:
+        default:
+            break;
+        }
+    }
+
+    void InteractiveObjectRuntime::stopMotionAudio(
+        TrackedMechanism& tracked,
+        const std::uint16_t
+            fadeOutMilliseconds) noexcept
+    {
+        static_cast<void>(
+            tracked.motionAudio.stop(
+                fadeOutMilliseconds));
+    }
+
+    void InteractiveObjectRuntime::stopAllMotionAudio(
+        const std::uint16_t
+            fadeOutMilliseconds) noexcept
+    {
+        for (std::size_t index = 0;
+             index < _trackedCount;
+             ++index) {
+            stopMotionAudio(
+                _tracked[index],
+                fadeOutMilliseconds);
+        }
+    }
+
+    void InteractiveObjectRuntime::
+    stageNativeSemanticRequest(
+        TrackedMechanism& tracked,
+        const mechanism::SemanticEvent& event) noexcept
+    {
+        const auto definitions =
+            mechanism::curatedCatalog();
+        if (!tracked.active ||
+            tracked.nativeTakeoverRequested ||
+            tracked.nativeTakeoverActive ||
+            tracked.nativeSemanticRequest.active() ||
+            tracked.definitionIndex >=
+                definitions.size()) {
+            return;
+        }
+        const auto& definition =
+            definitions[tracked.definitionIndex];
+        if (definition.nativeSemanticPolicy !=
+                mechanism::NativeSemanticPolicy::
+                    OpenCloseAtSettledEndpoints ||
+            event.detentIndex < 0 ||
+            static_cast<std::size_t>(
+                event.detentIndex) >=
+                definition.semanticProfile.detentCount) {
+            return;
+        }
+
+        const auto& detent =
+            definition.semanticProfile.detents[
+                static_cast<std::size_t>(
+                    event.detentIndex)];
+        if (!detent.endpoint) {
+            return;
+        }
+        bool desiredOpen = false;
+        if (detent.q >=
+            mechanism::
+                kNativeOpenEndpointMinimumQ) {
+            desiredOpen = true;
+        } else if (
+            detent.q >
+            mechanism::
+                kNativeClosedEndpointMaximumQ) {
+            return;
+        }
+
+        for (std::size_t index = 0;
+             index < _trackedCount;
+             ++index) {
+            const auto& other = _tracked[index];
+            if (std::addressof(other) !=
+                    std::addressof(tracked) &&
+                other.active &&
+                other.referenceFormId ==
+                    tracked.referenceFormId &&
+                other.nativeSemanticRequest.active()) {
+                return;
+            }
+        }
+
+        ResolvedMechanism resolved{};
+        if (!resolveTracked(tracked, resolved) ||
+            !resolved.reference) {
+            _forceRescan = true;
+            return;
+        }
+        auto* player =
+            RE::PlayerCharacter::GetSingleton();
+        if (!player ||
+            player->GetFormID() == 0) {
+            return;
+        }
+        const auto state =
+            nativeOpenState(resolved.reference.get());
+        if (state == NativeOpenState::None) {
+            logger::info(
+                "Mechanism native semantic endpoint ignored "
+                "for form=0x{:08X} definition='{}': base "
+                "form has no open/close state.",
+                tracked.referenceFormId,
+                definition.identifier);
+            return;
+        }
+        if (nativeStateAlreadyMatches(
+                state,
+                desiredOpen)) {
+            logger::info(
+                "Mechanism native semantic endpoint already "
+                "matches form=0x{:08X} definition='{}' "
+                "desired={}.",
+                tracked.referenceFormId,
+                definition.identifier,
+                desiredOpen ? "open" : "closed");
+            return;
+        }
+        if (nativeStateTransitioning(state)) {
+            requestNativeTakeover(
+                tracked,
+                NativeTakeoverDisposition::
+                    ExternalAuthority,
+                "native open/close state already "
+                "transitioning");
+            return;
+        }
+
+        if (!tracked.nativeSemanticRequest.begin(
+                tracked.referenceFormId,
+                player->GetFormID(),
+                tracked.targetGeneration,
+                desiredOpen,
+                _callbackFrameCounter)) {
+            return;
+        }
+        logger::info(
+            "Staged native semantic request "
+            "form=0x{:08X} definition='{}' desired={} "
+            "sourceGeneration={}.",
+            tracked.referenceFormId,
+            definition.identifier,
+            desiredOpen ? "open" : "closed",
+            tracked.targetGeneration);
+        requestNativeTakeover(
+            tracked,
+            NativeTakeoverDisposition::
+                SelfIssuedSemantic,
+            "settled semantic endpoint");
+    }
+
+    bool InteractiveObjectRuntime::
+    acknowledgeSelfIssuedDispatcher(
+        const std::uint32_t referenceFormId,
+        const std::uint32_t activatorFormId) noexcept
+    {
+        for (std::size_t index = 0;
+             index < _trackedCount;
+             ++index) {
+            auto& tracked = _tracked[index];
+            if (!tracked.active ||
+                tracked.referenceFormId !=
+                    referenceFormId) {
+                continue;
+            }
+            const auto request =
+                tracked.nativeSemanticRequest.snapshot();
+            if (tracked.nativeSemanticRequest.
+                    observeDispatcher(
+                        referenceFormId,
+                        activatorFormId) !=
+                mechanism::NativeDispatcherObservation::
+                    SelfAcknowledged) {
+                continue;
+            }
+            logger::info(
+                "Native semantic dispatcher acknowledged "
+                "form=0x{:08X} desired={} "
+                "sourceGeneration={}.",
+                referenceFormId,
+                request.desiredOpen ?
+                    "open" :
+                    "closed",
+                request.sourceGeneration);
+            return true;
+        }
+        return false;
     }
 
     void InteractiveObjectRuntime::
@@ -2298,32 +2939,94 @@ namespace rock_interactive_objects
         return generation;
     }
 
+    void InteractiveObjectRuntime::
+    markNativeSemanticAuthorityReady(
+        TrackedMechanism& tracked) noexcept
+    {
+        if (tracked.nativeTakeoverDisposition !=
+                NativeTakeoverDisposition::
+                    SelfIssuedSemantic ||
+            !tracked.nativeSemanticRequest.active()) {
+            return;
+        }
+        if (!tracked.nativeSemanticRequest.
+                markNativeAuthorityReady(
+                    _callbackFrameCounter)) {
+            const auto request =
+                tracked.nativeSemanticRequest.snapshot();
+            logger::error(
+                "Native semantic request failed closed while "
+                "arming dispatch form=0x{:08X} stage={}.",
+                request.referenceFormId,
+                mechanism::toString(request.stage));
+            tracked.nativeSemanticRequest.cancel();
+        }
+    }
+
     void InteractiveObjectRuntime::prepareNativeTakeover(
         TrackedMechanism& tracked,
         const NativeTakeoverDisposition disposition) noexcept
     {
+        const auto definitions =
+            mechanism::curatedCatalog();
+        const auto fadeOutMilliseconds =
+            tracked.definitionIndex < definitions.size() ?
+            definitions[tracked.definitionIndex].
+                audioProfile.fadeOutMilliseconds :
+            kForcedAudioCleanupMilliseconds;
+        stopMotionAudio(
+            tracked,
+            fadeOutMilliseconds);
+
         if (tracked.nativeTakeoverActive ||
             tracked.nativeTakeoverRequested) {
-            if (disposition ==
+            const bool externalSupersedes =
+                disposition ==
                     NativeTakeoverDisposition::
                         ExternalAuthority &&
-                tracked.nativeTakeoverDisposition ==
-                    NativeTakeoverDisposition::
-                        LifecycleSafety) {
-                tracked.nativeTakeoverDisposition =
+                tracked.nativeTakeoverDisposition !=
                     NativeTakeoverDisposition::
                         ExternalAuthority;
+            const bool selfIssuedSupersedesLifecycle =
+                disposition ==
+                    NativeTakeoverDisposition::
+                        SelfIssuedSemantic &&
+                tracked.nativeTakeoverDisposition ==
+                    NativeTakeoverDisposition::
+                        LifecycleSafety;
+            if (externalSupersedes ||
+                selfIssuedSupersedesLifecycle) {
+                const auto previousDisposition =
+                    tracked.nativeTakeoverDisposition;
+                tracked.nativeTakeoverDisposition =
+                    disposition;
                 tracked.resumeLatchedAfterNativeSettle =
                     false;
                 tracked.resumeLatchedQ = 0.0;
                 tracked.resumeLatchedSemantic = {};
+                if (externalSupersedes) {
+                    tracked.nativeSemanticRequest.cancel();
+                }
                 erasePersisted(tracked);
-                logger::info(
-                    "Lifecycle safety yield for mechanism "
-                    "{:016X}/{} was superseded by external "
-                    "native authority.",
-                    tracked.targetId,
-                    tracked.targetGeneration);
+                if (externalSupersedes) {
+                    logger::info(
+                        "{} yield for mechanism {:016X}/{} "
+                        "was superseded by external native authority.",
+                        previousDisposition ==
+                                NativeTakeoverDisposition::
+                                    LifecycleSafety ?
+                            "Lifecycle safety" :
+                            "Self-issued semantic",
+                        tracked.targetId,
+                        tracked.targetGeneration);
+                } else {
+                    logger::info(
+                        "Lifecycle safety yield for mechanism "
+                        "{:016X}/{} was superseded by a "
+                        "self-issued native semantic action.",
+                        tracked.targetId,
+                        tracked.targetGeneration);
+                }
             }
             return;
         }
@@ -2332,14 +3035,17 @@ namespace rock_interactive_objects
         tracked.resumeLatchedAfterNativeSettle = false;
         tracked.resumeLatchedQ = 0.0;
         tracked.resumeLatchedSemantic = {};
+        if (disposition !=
+            NativeTakeoverDisposition::
+                SelfIssuedSemantic) {
+            tracked.nativeSemanticRequest.cancel();
+        }
 
         if (disposition ==
                 NativeTakeoverDisposition::
                     LifecycleSafety &&
             tracked.state.authority() !=
                 mechanism::MechanismAuthority::Native) {
-            const auto definitions =
-                mechanism::curatedCatalog();
             if (tracked.definitionIndex <
                 definitions.size()) {
                 const auto& definition =
@@ -2424,6 +3130,7 @@ namespace rock_interactive_objects
         tracked.lastProviderPhase =
             rock::provider::RockProviderTouchGrabPhaseV1::
                 Inactive;
+        markNativeSemanticAuthorityReady(tracked);
         logger::info(
             "Mechanism {:016X}/{} yielded to native authority "
             "for {} ({}).",
@@ -2433,7 +3140,11 @@ namespace rock_interactive_objects
                     NativeTakeoverDisposition::
                         LifecycleSafety ?
                 "lifecycle safety" :
-                "external authority",
+                (tracked.nativeTakeoverDisposition ==
+                        NativeTakeoverDisposition::
+                            SelfIssuedSemantic ?
+                    "self-issued semantic request" :
+                    "external authority"),
             reason ? reason : "unspecified");
     }
 

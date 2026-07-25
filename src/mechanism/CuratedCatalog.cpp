@@ -61,6 +61,12 @@ namespace rock_interactive_objects::mechanism
                 allowedBaseFormIds);
             definition.semanticProfile =
                 makeEndpointSemanticProfile();
+            definition.audioProfile.source =
+                MotionAudioSource::
+                    NativeOpenCloseDescriptors;
+            definition.nativeSemanticPolicy =
+                NativeSemanticPolicy::
+                    OpenCloseAtSettledEndpoints;
             definition.collisionFollowsMovingNode = true;
             definition.fixedAndMovingBodiesSharePhysicsSystem = false;
 
@@ -107,6 +113,12 @@ namespace rock_interactive_objects::mechanism
                 allowedBaseFormIds);
             definition.semanticProfile =
                 makeEndpointSemanticProfile();
+            definition.audioProfile.source =
+                MotionAudioSource::
+                    NativeOpenCloseDescriptors;
+            definition.nativeSemanticPolicy =
+                NativeSemanticPolicy::
+                    OpenCloseAtSettledEndpoints;
             definition.collisionFollowsMovingNode = true;
             definition.fixedAndMovingBodiesSharePhysicsSystem = true;
 

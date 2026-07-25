@@ -69,7 +69,9 @@ set(CORE_HEADERS
   "${SOURCE_DIR}/mechanism/MechanismFit.h"
   "${SOURCE_DIR}/mechanism/MechanismSemantics.h"
   "${SOURCE_DIR}/mechanism/MechanismState.h"
+  "${SOURCE_DIR}/mechanism/MotionAudioPolicy.h"
   "${SOURCE_DIR}/mechanism/MotionPath.h"
+  "${SOURCE_DIR}/mechanism/NativeSemanticRequest.h"
   "${SOURCE_DIR}/mechanism/PersistedStateStore.h"
 )
 set(CORE_SOURCES
@@ -81,7 +83,9 @@ set(CORE_SOURCES
   "${SOURCE_DIR}/mechanism/MechanismFit.cpp"
   "${SOURCE_DIR}/mechanism/MechanismSemantics.cpp"
   "${SOURCE_DIR}/mechanism/MechanismState.cpp"
+  "${SOURCE_DIR}/mechanism/MotionAudioPolicy.cpp"
   "${SOURCE_DIR}/mechanism/MotionPath.cpp"
+  "${SOURCE_DIR}/mechanism/NativeSemanticRequest.cpp"
   "${SOURCE_DIR}/mechanism/PersistedStateStore.cpp"
 )
 
@@ -107,6 +111,8 @@ add_library(${PROJECT_NAME} SHARED
   "${SOURCE_DIR}/runtime/InteractiveObjectRuntime.cpp"
   "${SOURCE_DIR}/runtime/InteractiveObjectRuntime.h"
   "${SOURCE_DIR}/runtime/InteractiveObjectSerialization.cpp"
+  "${SOURCE_DIR}/runtime/MotionAudioRuntime.cpp"
+  "${SOURCE_DIR}/runtime/MotionAudioRuntime.h"
   "${SOURCE_DIR}/runtime/NativeOpenCloseHook.cpp"
   "${SOURCE_DIR}/runtime/NativeOpenCloseHook.h"
   "${SOURCE_DIR}/runtime/Serialization.cpp"
