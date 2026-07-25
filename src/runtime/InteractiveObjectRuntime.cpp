@@ -1,6 +1,7 @@
 #include "runtime/InteractiveObjectRuntime.h"
 
 #include "mechanism/CuratedCatalog.h"
+#include "runtime/CompatibilityLoader.h"
 #include "support/Logger.h"
 
 #include "RE/Bethesda/bhkCharacterController.h"
@@ -578,6 +579,26 @@ namespace rock_interactive_objects
                 0.0,
                 1.0);
         }
+
+        [[nodiscard]] bool normalizedCoordinateVelocity(
+            const mechanism::MechanismDefinition& definition,
+            const float coordinateVelocity,
+            double& out) noexcept
+        {
+            const double range =
+                definition.geometry.maximumCoordinate -
+                definition.geometry.minimumCoordinate;
+            if (!std::isfinite(coordinateVelocity) ||
+                !std::isfinite(range) ||
+                range <= mechanism::kMathEpsilon) {
+                out = 0.0;
+                return false;
+            }
+            out =
+                static_cast<double>(coordinateVelocity) /
+                range;
+            return std::isfinite(out);
+        }
     }
 
     InteractiveObjectRuntime&
@@ -647,6 +668,40 @@ namespace rock_interactive_objects
 
     void InteractiveObjectRuntime::onGameDataReady() noexcept
     {
+        const auto compatibility =
+            loadCompatibilityPolicy(
+                mechanism::curatedCatalog(),
+                _compatibilityPolicy);
+        if (compatibility.overlayAccepted) {
+            logger::info(
+                "Mechanism compatibility policy accepted "
+                "{} pack(s) and {} directive(s).",
+                compatibility.packCount,
+                compatibility.directiveCount);
+        } else {
+            logger::warn(
+                "Mechanism compatibility overlays were "
+                "disabled; built-in exact instance policy "
+                "remains active.");
+        }
+
+        const auto indexStatus =
+            _catalogIndex.build(
+                mechanism::curatedCatalog());
+        if (indexStatus !=
+            mechanism::CatalogIndexStatus::Valid) {
+            logger::critical(
+                "Mechanism catalogue index rejected at "
+                "GameDataReady: {}.",
+                mechanism::toString(indexStatus));
+            _catalogIndex.clear();
+            return;
+        }
+        logger::info(
+            "Mechanism catalogue index built for {} validated "
+            "definitions.",
+            mechanism::curatedCatalog().size());
+
         onRockAvailable();
         if (_activationSinkRegistered) {
             return;
@@ -670,6 +725,8 @@ namespace rock_interactive_objects
         clearPendingNativeRequests();
         clearPublishedTargets();
         clearTrackedState();
+        _persisted.clear();
+        _persistenceCapacityLogged = false;
     }
 
     void InteractiveObjectRuntime::onGameSessionReady() noexcept
@@ -680,6 +737,13 @@ namespace rock_interactive_objects
         logger::info(
             "Game session ready; ROCK lifecycle admission owns "
             "mechanism scanning.");
+    }
+
+    void InteractiveObjectRuntime::onNewGame() noexcept
+    {
+        _persisted.clear();
+        _persistenceCapacityLogged = false;
+        onGameSessionReady();
     }
 
     RE::BSEventNotifyControl
@@ -794,9 +858,12 @@ namespace rock_interactive_objects
                  ++index) {
                 auto& tracked = _tracked[index];
                 if (tracked.active &&
-                    !tracked.nativeTakeoverActive) {
+                    !tracked.nativeTakeoverActive &&
+                    !tracked.nativeTakeoverRequested) {
                     beginNativeTakeover(
                         tracked,
+                        NativeTakeoverDisposition::
+                            LifecycleSafety,
                         "ROCK gameplay writes blocked");
                 }
             }
@@ -874,6 +941,7 @@ namespace rock_interactive_objects
          */
         consumePendingNativeRequests();
         advanceNativeTakeovers();
+        advanceLatchedSemantics(snapshot);
         if (frameAllowsSceneWrites(snapshot)) {
             applyLatchedPoses();
         }
@@ -883,12 +951,28 @@ namespace rock_interactive_objects
     void InteractiveObjectRuntime::
     consumePendingNativeRequests() noexcept
     {
-        if (_pendingNativeRequestOverflow.exchange(
+        const bool overflowed =
+            _pendingNativeRequestOverflow.exchange(
                 false,
-                std::memory_order_acq_rel)) {
+                std::memory_order_acq_rel);
+        if (overflowed) {
             logger::warn(
                 "Native open/close notification mailbox "
-                "overflowed; excess requests were dropped.");
+                "overflowed; clearing saved partial states "
+                "and yielding every tracked mechanism.");
+            _persisted.clear();
+            for (std::size_t index = 0;
+                 index < _trackedCount;
+                 ++index) {
+                auto& tracked = _tracked[index];
+                if (tracked.active) {
+                    requestNativeTakeover(
+                        tracked,
+                        NativeTakeoverDisposition::
+                            ExternalAuthority,
+                        "native notification overflow");
+                }
+            }
         }
 
         for (auto& slot : _pendingNativeFormIds) {
@@ -899,6 +983,9 @@ namespace rock_interactive_objects
             if (referenceFormId == 0) {
                 continue;
             }
+            static_cast<void>(
+                _persisted.eraseReference(
+                    referenceFormId));
             for (std::size_t index = 0;
                  index < _trackedCount;
                  ++index) {
@@ -908,6 +995,8 @@ namespace rock_interactive_objects
                         referenceFormId) {
                     requestNativeTakeover(
                         tracked,
+                        NativeTakeoverDisposition::
+                            ExternalAuthority,
                         "native open/close request");
                 }
             }
@@ -1000,7 +1089,7 @@ namespace rock_interactive_objects
         auto* player = RE::PlayerCharacter::GetSingleton();
         auto* cell = player ? player->GetParentCell() : nullptr;
         ScanSummary scan{};
-        if (!cell) {
+        if (!cell || !_catalogIndex.ready()) {
             _tracked = {};
             _trackedCount = 0;
             static_cast<void>(
@@ -1068,17 +1157,11 @@ namespace rock_interactive_objects
                 }
             }
 
-            bool isCuratedModel = false;
-            for (const auto& definition : definitions) {
-                if (mechanism::findCuratedMechanism(
-                        modelPath,
-                        definition.movingNode) ==
-                    std::addressof(definition)) {
-                    isCuratedModel = true;
-                    break;
-                }
-            }
-            if (!isCuratedModel) {
+            const auto candidates =
+                _catalogIndex.candidates(
+                    modelPath,
+                    definitions);
+            if (candidates.count == 0) {
                 continue;
             }
             ++scan.curatedModelCount;
@@ -1088,7 +1171,34 @@ namespace rock_interactive_objects
                     "Mechanism probe form=0x{:08X} stage=policy.",
                     reference->GetFormID());
             }
-            if (!referenceAllowsPhysicalMechanism(
+            auto* baseObject =
+                reference->GetObjectReference();
+            const std::uint32_t baseFormId =
+                baseObject ?
+                    baseObject->GetFormID() :
+                    0;
+            bool instanceAllowed = false;
+            if (!candidates.overflow) {
+                for (std::size_t candidateIndex = 0;
+                     candidateIndex < candidates.count;
+                     ++candidateIndex) {
+                    const auto definitionIndex =
+                        candidates.definitionIndexes[
+                            candidateIndex];
+                    if (definitionIndex <
+                            definitions.size() &&
+                        _compatibilityPolicy.allows(
+                            definitions[definitionIndex],
+                            definitionIndex,
+                            baseFormId,
+                            reference->GetFormID())) {
+                        instanceAllowed = true;
+                        break;
+                    }
+                }
+            }
+            if (!instanceAllowed ||
+                !referenceAllowsPhysicalMechanism(
                     reference.get())) {
                 ++scan.policyRejectedCount;
                 continue;
@@ -1117,15 +1227,22 @@ namespace rock_interactive_objects
                 continue;
             }
 
-            for (std::size_t definitionIndex = 0;
-                 definitionIndex < definitions.size();
-                 ++definitionIndex) {
+            for (std::size_t candidateIndex = 0;
+                 candidateIndex < candidates.count;
+                 ++candidateIndex) {
+                const std::size_t definitionIndex =
+                    candidates.definitionIndexes[
+                        candidateIndex];
+                if (definitionIndex >= definitions.size()) {
+                    continue;
+                }
                 const auto& definition =
                     definitions[definitionIndex];
-                if (mechanism::findCuratedMechanism(
-                        modelPath,
-                        definition.movingNode) !=
-                    std::addressof(definition)) {
+                if (!_compatibilityPolicy.allows(
+                        definition,
+                        definitionIndex,
+                        baseFormId,
+                        reference->GetFormID())) {
                     continue;
                 }
 
@@ -1217,12 +1334,71 @@ namespace rock_interactive_objects
                     tracked.targetId = targetId;
                     tracked.targetGeneration =
                         nextTargetGeneration();
+                    const double nativeQ =
+                        normalizedCoordinateForPose(
+                            definition,
+                            poseFromLocal(
+                                movingNode->local));
                     static_cast<void>(
                         tracked.state.resetFromNative(
-                            normalizedCoordinateForPose(
-                                definition,
-                                poseFromLocal(
-                                    movingNode->local))));
+                            nativeQ));
+                    static_cast<void>(
+                        tracked.semantic.initialize(
+                            definition.semanticProfile,
+                            nativeQ,
+                            tracked.targetGeneration));
+
+                    const auto definitionKey =
+                        mechanism::stableDefinitionKey(
+                            definition);
+                    const auto* persisted =
+                        _persisted.find(
+                            reference->GetFormID(),
+                            definitionKey);
+                    if (persisted) {
+                        const double persistedQ =
+                            persisted->q;
+                        const bool restored =
+                            tracked.semantic.restore(
+                                definition.semanticProfile,
+                                persisted->semantic,
+                                tracked.targetGeneration) &&
+                            tracked.state.
+                                restorePlayerLatch(
+                                    persistedQ);
+                        if (restored) {
+                            logger::info(
+                                "Restored partial mechanism "
+                                "form=0x{:08X} "
+                                "definition='{}' q={:.4f}.",
+                                reference->GetFormID(),
+                                definition.identifier,
+                                persistedQ);
+                        } else {
+                            static_cast<void>(
+                                tracked.state.
+                                    resetFromNative(
+                                        nativeQ));
+                            static_cast<void>(
+                                tracked.semantic.initialize(
+                                    definition.
+                                        semanticProfile,
+                                    nativeQ,
+                                    tracked.
+                                        targetGeneration));
+                            static_cast<void>(
+                                _persisted.erase(
+                                    reference->GetFormID(),
+                                    definitionKey));
+                            logger::warn(
+                                "Rejected incompatible "
+                                "partial mechanism state "
+                                "form=0x{:08X} "
+                                "definition='{}'.",
+                                reference->GetFormID(),
+                                definition.identifier);
+                        }
+                    }
                 }
                 tracked.active = true;
                 tracked.referenceHandle = handle;
@@ -1321,6 +1497,24 @@ namespace rock_interactive_objects
              ++stateIndex) {
             const auto& providerState =
                 states[stateIndex];
+            if (providerState.size <
+                    sizeof(
+                        rock::provider::
+                            RockProviderTouchGrabStateV1) ||
+                providerState.version !=
+                    rock::provider::
+                        ROCK_PROVIDER_API_VERSION ||
+                providerState.worldGeneration !=
+                    snapshot.worldGeneration ||
+                providerState.skeletonGeneration !=
+                    snapshot.skeletonGeneration ||
+                providerState.providerGeneration !=
+                    snapshot.providerGeneration ||
+                providerState.collisionGeneration !=
+                    snapshot.collisionGeneration) {
+                _forceRescan = true;
+                continue;
+            }
             for (std::size_t trackedIndex = 0;
                  trackedIndex < _trackedCount;
                  ++trackedIndex) {
@@ -1345,9 +1539,54 @@ namespace rock_interactive_objects
                     providerState.phase;
                 const auto& definition =
                     definitions[tracked.definitionIndex];
-                const double q = normalizedCoordinate(
-                    definition,
-                    providerState.currentCoordinate);
+                const bool coordinateFinite =
+                    std::isfinite(
+                        providerState.currentCoordinate);
+                const double q =
+                    coordinateFinite ?
+                    normalizedCoordinate(
+                        definition,
+                        providerState.currentCoordinate) :
+                    0.0;
+                double qVelocity = 0.0;
+                const bool velocityValid =
+                    normalizedCoordinateVelocity(
+                        definition,
+                        providerState.coordinateVelocity,
+                        qVelocity);
+                const bool coordinateValid =
+                    coordinateFinite &&
+                    (
+                        providerState.flags &
+                            static_cast<std::uint32_t>(
+                                rock::provider::
+                                    RockProviderTouchGrabStateFlagV1::
+                                        CoordinateValid)
+                    ) != 0;
+                if ((providerState.phase ==
+                            rock::provider::
+                                RockProviderTouchGrabPhaseV1::
+                                    Held ||
+                        providerState.phase ==
+                            rock::provider::
+                                RockProviderTouchGrabPhaseV1::
+                                    Latched) &&
+                    (!coordinateValid || !velocityValid)) {
+                    logger::warn(
+                        "ROCK touch state rejected for "
+                        "{:016X}/{}: coordinateValid={} "
+                        "velocityFinite={}.",
+                        tracked.targetId,
+                        tracked.targetGeneration,
+                        coordinateValid,
+                        velocityValid);
+                    requestNativeTakeover(
+                        tracked,
+                        NativeTakeoverDisposition::
+                            ExternalAuthority,
+                        "invalid provider coordinate state");
+                    continue;
+                }
 
                 if (tracked.nativeTakeoverRequested) {
                     if (providerState.phase ==
@@ -1358,7 +1597,7 @@ namespace rock_interactive_objects
                             rock::provider::
                                 RockProviderTouchGrabPhaseV1::
                                     Invalidated) {
-                        beginNativeTakeover(
+                        activatePreparedNativeTakeover(
                             tracked,
                             "ROCK yield completed");
                     }
@@ -1372,12 +1611,14 @@ namespace rock_interactive_objects
                         mechanism::MechanismAuthority::
                             PlayerDriven) {
                         static_cast<void>(
-                            tracked.state.beginPlayerDrive(q));
+                            tracked.state.beginPlayerDrive(
+                                q,
+                                qVelocity));
                     }
                     static_cast<void>(
                         tracked.state.applyPlayerTarget(
                             q,
-                            deltaSeconds));
+                            qVelocity));
                     break;
                 case rock::provider::
                     RockProviderTouchGrabPhaseV1::Latched:
@@ -1385,12 +1626,14 @@ namespace rock_interactive_objects
                         mechanism::MechanismAuthority::
                             PlayerDriven) {
                         static_cast<void>(
-                            tracked.state.beginPlayerDrive(q));
+                            tracked.state.beginPlayerDrive(
+                                q,
+                                qVelocity));
                     } else {
                         static_cast<void>(
                             tracked.state.applyPlayerTarget(
                                 q,
-                                deltaSeconds));
+                                qVelocity));
                     }
                     static_cast<void>(
                         tracked.state.releasePlayerDrive());
@@ -1415,20 +1658,102 @@ namespace rock_interactive_objects
                     break;
                 }
 
+                if (providerState.phase ==
+                        rock::provider::
+                            RockProviderTouchGrabPhaseV1::
+                                Held ||
+                    providerState.phase ==
+                        rock::provider::
+                            RockProviderTouchGrabPhaseV1::
+                                Latched) {
+                    const auto semanticUpdate =
+                        tracked.semantic.observe(
+                            definition.semanticProfile,
+                            q,
+                            qVelocity,
+                            deltaSeconds,
+                            tracked.targetGeneration);
+                    tracked.lastSemanticUpdateFrame =
+                        _callbackFrameCounter;
+                    recordSemanticUpdate(
+                        tracked,
+                        semanticUpdate);
+                    persistTracked(tracked);
+                } else if (
+                    providerState.phase ==
+                        rock::provider::
+                            RockProviderTouchGrabPhaseV1::
+                                Yielded ||
+                    providerState.phase ==
+                        rock::provider::
+                            RockProviderTouchGrabPhaseV1::
+                                Invalidated) {
+                    const auto semanticUpdate =
+                        tracked.semantic.invalidate(false);
+                    recordSemanticUpdate(
+                        tracked,
+                        semanticUpdate);
+                    erasePersisted(tracked);
+                }
+
                 if (previousPhase != providerState.phase) {
                     logger::info(
                         "Mechanism {:016X}/{} phase {} -> {} "
-                        "q={:.4f}.",
+                        "q={:.4f} qDot={:.4f}.",
                         tracked.targetId,
                         tracked.targetGeneration,
                         static_cast<std::uint32_t>(
                             previousPhase),
                         static_cast<std::uint32_t>(
                             providerState.phase),
-                        tracked.state.q());
+                        tracked.state.q(),
+                        qVelocity);
                 }
                 break;
             }
+        }
+    }
+
+    void InteractiveObjectRuntime::advanceLatchedSemantics(
+        const rock::provider::RockProviderFrameSnapshot&
+            snapshot) noexcept
+    {
+        const double deltaSeconds =
+            std::isfinite(snapshot.deltaSeconds) &&
+                snapshot.deltaSeconds > 1.0e-5f ?
+            static_cast<double>(snapshot.deltaSeconds) :
+            (1.0 / 90.0);
+        const auto definitions =
+            mechanism::curatedCatalog();
+        for (std::size_t index = 0;
+             index < _trackedCount;
+             ++index) {
+            auto& tracked = _tracked[index];
+            if (!tracked.active ||
+                tracked.nativeTakeoverRequested ||
+                tracked.nativeTakeoverActive ||
+                tracked.lastSemanticUpdateFrame ==
+                    _callbackFrameCounter ||
+                tracked.state.authority() !=
+                    mechanism::MechanismAuthority::
+                        PlayerLatched ||
+                tracked.definitionIndex >=
+                    definitions.size()) {
+                continue;
+            }
+
+            const auto& definition =
+                definitions[tracked.definitionIndex];
+            const auto update = tracked.semantic.observe(
+                definition.semanticProfile,
+                tracked.state.q(),
+                0.0,
+                deltaSeconds,
+                tracked.targetGeneration);
+            tracked.lastSemanticUpdateFrame =
+                _callbackFrameCounter;
+            recordSemanticUpdate(tracked, update);
+            persistTracked(tracked);
         }
     }
 
@@ -1450,7 +1775,7 @@ namespace rock_interactive_objects
                 ++tracked.nativeTakeoverWaitFrames;
                 if (tracked.nativeTakeoverWaitFrames >
                     kNativeYieldWaitFrames) {
-                    beginNativeTakeover(
+                    activatePreparedNativeTakeover(
                         tracked,
                         "ROCK yield timeout fallback");
                 }
@@ -1503,23 +1828,88 @@ namespace rock_interactive_objects
                     kNativeTakeoverMinimumFrames &&
                 tracked.nativeStableFrames >=
                     kNativeTakeoverStableFrames) {
+                const auto disposition =
+                    tracked.nativeTakeoverDisposition;
+                const bool resumeLifecycleLatch =
+                    disposition ==
+                        NativeTakeoverDisposition::
+                            LifecycleSafety &&
+                    tracked.resumeLatchedAfterNativeSettle;
+                const double settledNativeQ =
+                    tracked.state.q();
                 tracked.nativeTakeoverActive = false;
                 tracked.hasNativePoseSample = false;
                 tracked.nativeMotionFrames = 0;
                 tracked.nativeStableFrames = 0;
                 tracked.targetGeneration =
                     nextTargetGeneration();
+                bool resumed = false;
+                if (resumeLifecycleLatch) {
+                    resumed = tracked.semantic.restore(
+                                  definitions[
+                                      tracked.
+                                          definitionIndex].
+                                      semanticProfile,
+                                  tracked.
+                                      resumeLatchedSemantic,
+                                  tracked.targetGeneration) &&
+                              tracked.state.
+                                  restorePlayerLatch(
+                                      tracked.
+                                          resumeLatchedQ);
+                }
+                if (!resumed) {
+                    static_cast<void>(
+                        tracked.state.resetFromNative(
+                            settledNativeQ));
+                    static_cast<void>(
+                        tracked.semantic.initialize(
+                            definitions[
+                                tracked.definitionIndex].
+                                    semanticProfile,
+                            settledNativeQ,
+                            tracked.targetGeneration));
+                }
+                tracked.resumeLatchedAfterNativeSettle =
+                    false;
+                tracked.resumeLatchedQ = 0.0;
+                tracked.resumeLatchedSemantic = {};
+                tracked.nativeTakeoverDisposition =
+                    NativeTakeoverDisposition::
+                        ExternalAuthority;
                 tracked.lastProviderSequence = 0;
+                tracked.lastSemanticUpdateFrame = 0;
                 tracked.lastProviderPhase =
                     rock::provider::
                         RockProviderTouchGrabPhaseV1::
                             Inactive;
-                logger::info(
-                    "Native mechanism motion settled; target "
-                    "{:016X}/{} rearmed at q={:.4f}.",
-                    tracked.targetId,
-                    tracked.targetGeneration,
-                    tracked.state.q());
+                if (resumed) {
+                    persistTracked(tracked);
+                    logger::info(
+                        "Lifecycle safety yield settled; "
+                        "target {:016X}/{} resumed its "
+                        "stationary latch at q={:.4f}.",
+                        tracked.targetId,
+                        tracked.targetGeneration,
+                        tracked.state.q());
+                } else {
+                    if (resumeLifecycleLatch) {
+                        erasePersisted(tracked);
+                        logger::warn(
+                            "Lifecycle latch restore failed "
+                            "for target {:016X}/{}; native "
+                            "pose remained authoritative.",
+                            tracked.targetId,
+                            tracked.targetGeneration);
+                    }
+                    logger::info(
+                        "Native mechanism motion settled; "
+                        "target {:016X}/{} rearmed at "
+                        "q={:.4f}.",
+                        tracked.targetId,
+                        tracked.targetGeneration,
+                        tracked.state.q());
+                }
             }
         }
     }
@@ -1720,6 +2110,137 @@ namespace rock_interactive_objects
         }
     }
 
+    void InteractiveObjectRuntime::recordSemanticUpdate(
+        TrackedMechanism& tracked,
+        const mechanism::SemanticUpdate& update) noexcept
+    {
+        if (update.empty()) {
+            return;
+        }
+        const auto definitions =
+            mechanism::curatedCatalog();
+        if (tracked.definitionIndex >= definitions.size()) {
+            return;
+        }
+        const auto& definition =
+            definitions[tracked.definitionIndex];
+        for (const auto& event : update.events()) {
+            logger::info(
+                "Mechanism semantic form=0x{:08X} "
+                "definition='{}' event={} detent={} "
+                "direction={} q={:.4f} qDot={:.4f}.",
+                tracked.referenceFormId,
+                definition.identifier,
+                mechanism::toString(event.kind),
+                static_cast<std::int32_t>(
+                    event.detentIndex),
+                static_cast<std::int32_t>(
+                    event.direction),
+                event.q,
+                event.qVelocity);
+        }
+    }
+
+    void InteractiveObjectRuntime::
+    captureTrackedPersistence() noexcept
+    {
+        for (std::size_t index = 0;
+             index < _trackedCount;
+             ++index) {
+            persistTracked(_tracked[index]);
+        }
+    }
+
+    void InteractiveObjectRuntime::persistTracked(
+        const TrackedMechanism& tracked) noexcept
+    {
+        const auto definitions =
+            mechanism::curatedCatalog();
+        const bool preservingLifecycleLatch =
+            tracked.nativeTakeoverDisposition ==
+                NativeTakeoverDisposition::
+                    LifecycleSafety &&
+            tracked.resumeLatchedAfterNativeSettle;
+        if (!tracked.active ||
+            tracked.definitionIndex >= definitions.size() ||
+            (tracked.state.authority() ==
+                    mechanism::MechanismAuthority::Native &&
+                !preservingLifecycleLatch)) {
+            erasePersisted(tracked);
+            return;
+        }
+
+        const auto& definition =
+            definitions[tracked.definitionIndex];
+        const double persistedQ =
+            preservingLifecycleLatch ?
+            tracked.resumeLatchedQ :
+            tracked.state.q();
+        auto semantic =
+            preservingLifecycleLatch ?
+            tracked.resumeLatchedSemantic :
+            tracked.semantic.snapshot();
+        if (!semantic.initialized) {
+            mechanism::MechanismSemanticState initialized{};
+            if (!initialized.initialize(
+                    definition.semanticProfile,
+                    persistedQ,
+                    tracked.targetGeneration)) {
+                return;
+            }
+            semantic = initialized.snapshot();
+        }
+        /*
+         * A save may occur while the player still holds the mechanism. It is
+         * restored as a stationary latch because hand/constraint ownership
+         * cannot survive save/load. The coordinate and detent arming state do.
+         */
+        semantic.previousQ = persistedQ;
+        semantic.qVelocity = 0.0;
+        semantic.moving = false;
+        semantic.direction =
+            mechanism::SemanticDirection::Stationary;
+
+        const mechanism::PersistedMechanismState persisted{
+            .referenceFormId = tracked.referenceFormId,
+            .definitionKey =
+                mechanism::stableDefinitionKey(definition),
+            .q = persistedQ,
+            .semantic = semantic
+        };
+        const auto result = _persisted.upsert(persisted);
+        if (result ==
+                mechanism::PersistedStateStoreResult::
+                    CapacityExceeded &&
+            !_persistenceCapacityLogged) {
+            _persistenceCapacityLogged = true;
+            logger::warn(
+                "Partial-coordinate persistence reached its "
+                "{}-entry safety limit; additional states "
+                "were rejected.",
+                mechanism::
+                    kMaximumPersistedMechanismStates);
+        }
+    }
+
+    void InteractiveObjectRuntime::erasePersisted(
+        const TrackedMechanism& tracked) noexcept
+    {
+        const auto definitions =
+            mechanism::curatedCatalog();
+        if (tracked.definitionIndex >= definitions.size()) {
+            static_cast<void>(
+                _persisted.eraseReference(
+                    tracked.referenceFormId));
+            return;
+        }
+        static_cast<void>(
+            _persisted.erase(
+                tracked.referenceFormId,
+                mechanism::stableDefinitionKey(
+                    definitions[tracked.definitionIndex])));
+    }
+
     bool InteractiveObjectRuntime::resolveTracked(
         const TrackedMechanism& tracked,
         ResolvedMechanism& out) const noexcept
@@ -1777,11 +2298,120 @@ namespace rock_interactive_objects
         return generation;
     }
 
+    void InteractiveObjectRuntime::prepareNativeTakeover(
+        TrackedMechanism& tracked,
+        const NativeTakeoverDisposition disposition) noexcept
+    {
+        if (tracked.nativeTakeoverActive ||
+            tracked.nativeTakeoverRequested) {
+            if (disposition ==
+                    NativeTakeoverDisposition::
+                        ExternalAuthority &&
+                tracked.nativeTakeoverDisposition ==
+                    NativeTakeoverDisposition::
+                        LifecycleSafety) {
+                tracked.nativeTakeoverDisposition =
+                    NativeTakeoverDisposition::
+                        ExternalAuthority;
+                tracked.resumeLatchedAfterNativeSettle =
+                    false;
+                tracked.resumeLatchedQ = 0.0;
+                tracked.resumeLatchedSemantic = {};
+                erasePersisted(tracked);
+                logger::info(
+                    "Lifecycle safety yield for mechanism "
+                    "{:016X}/{} was superseded by external "
+                    "native authority.",
+                    tracked.targetId,
+                    tracked.targetGeneration);
+            }
+            return;
+        }
+
+        tracked.nativeTakeoverDisposition = disposition;
+        tracked.resumeLatchedAfterNativeSettle = false;
+        tracked.resumeLatchedQ = 0.0;
+        tracked.resumeLatchedSemantic = {};
+
+        if (disposition ==
+                NativeTakeoverDisposition::
+                    LifecycleSafety &&
+            tracked.state.authority() !=
+                mechanism::MechanismAuthority::Native) {
+            const auto definitions =
+                mechanism::curatedCatalog();
+            if (tracked.definitionIndex <
+                definitions.size()) {
+                const auto& definition =
+                    definitions[tracked.definitionIndex];
+                auto snapshot =
+                    tracked.semantic.snapshot();
+                if (!snapshot.initialized) {
+                    mechanism::MechanismSemanticState
+                        initialized{};
+                    if (initialized.initialize(
+                            definition.semanticProfile,
+                            tracked.state.q(),
+                            tracked.targetGeneration)) {
+                        snapshot =
+                            initialized.snapshot();
+                    }
+                }
+                if (snapshot.initialized) {
+                    snapshot.previousQ =
+                        tracked.state.q();
+                    snapshot.qVelocity = 0.0;
+                    snapshot.moving = false;
+                    snapshot.direction =
+                        mechanism::SemanticDirection::
+                            Stationary;
+                    tracked.resumeLatchedQ =
+                        tracked.state.q();
+                    tracked.resumeLatchedSemantic =
+                        snapshot;
+                    tracked.
+                        resumeLatchedAfterNativeSettle =
+                        true;
+                    persistTracked(tracked);
+                }
+            }
+        }
+
+        if (!tracked.resumeLatchedAfterNativeSettle) {
+            erasePersisted(tracked);
+        }
+        const auto semanticUpdate =
+            tracked.semantic.invalidate(true);
+        recordSemanticUpdate(tracked, semanticUpdate);
+        static_cast<void>(tracked.state.yieldToNative());
+    }
+
     void InteractiveObjectRuntime::beginNativeTakeover(
+        TrackedMechanism& tracked,
+        const NativeTakeoverDisposition disposition,
+        const char* reason) noexcept
+    {
+        if (tracked.nativeTakeoverActive ||
+            tracked.nativeTakeoverRequested) {
+            prepareNativeTakeover(
+                tracked,
+                disposition);
+            return;
+        }
+        prepareNativeTakeover(tracked, disposition);
+        activatePreparedNativeTakeover(
+            tracked,
+            reason);
+    }
+
+    void InteractiveObjectRuntime::
+    activatePreparedNativeTakeover(
         TrackedMechanism& tracked,
         const char* reason) noexcept
     {
-        static_cast<void>(tracked.state.yieldToNative());
+        if (tracked.nativeTakeoverActive) {
+            return;
+        }
         tracked.nativeTakeoverRequested = false;
         tracked.nativeTakeoverActive = true;
         tracked.nativeTakeoverWaitFrames = 0;
@@ -1796,21 +2426,30 @@ namespace rock_interactive_objects
                 Inactive;
         logger::info(
             "Mechanism {:016X}/{} yielded to native authority "
-            "({}).",
+            "for {} ({}).",
             tracked.targetId,
             tracked.targetGeneration,
+            tracked.nativeTakeoverDisposition ==
+                    NativeTakeoverDisposition::
+                        LifecycleSafety ?
+                "lifecycle safety" :
+                "external authority",
             reason ? reason : "unspecified");
     }
 
     void InteractiveObjectRuntime::requestNativeTakeover(
         TrackedMechanism& tracked,
+        const NativeTakeoverDisposition disposition,
         const char* reason) noexcept
     {
-        static_cast<void>(tracked.state.yieldToNative());
         if (tracked.nativeTakeoverActive ||
             tracked.nativeTakeoverRequested) {
+            prepareNativeTakeover(
+                tracked,
+                disposition);
             return;
         }
+        prepareNativeTakeover(tracked, disposition);
 
         if (tracked.lastProviderPhase ==
             rock::provider::RockProviderTouchGrabPhaseV1::
@@ -1840,6 +2479,8 @@ namespace rock_interactive_objects
                 tracked.targetGeneration,
                 static_cast<std::uint32_t>(result));
         }
-        beginNativeTakeover(tracked, reason);
+        activatePreparedNativeTakeover(
+            tracked,
+            reason);
     }
 }

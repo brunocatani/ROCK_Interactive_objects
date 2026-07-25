@@ -5,30 +5,32 @@
 
 namespace rock_interactive_objects::mechanism
 {
-    bool MechanismState::beginPlayerDrive(const double currentQ) noexcept
+    bool MechanismState::beginPlayerDrive(
+        const double currentQ,
+        const double normalizedVelocity) noexcept
     {
-        if (!std::isfinite(currentQ)) {
+        if (!std::isfinite(currentQ) ||
+            !std::isfinite(normalizedVelocity)) {
             return false;
         }
         q_ = std::clamp(currentQ, 0.0, 1.0);
-        qVelocity_ = 0.0;
+        qVelocity_ = normalizedVelocity;
         authority_ = MechanismAuthority::PlayerDriven;
         return true;
     }
 
     bool MechanismState::applyPlayerTarget(
         const double targetQ,
-        const double deltaSeconds) noexcept
+        const double normalizedVelocity) noexcept
     {
         if (authority_ != MechanismAuthority::PlayerDriven ||
-            !std::isfinite(targetQ) || !std::isfinite(deltaSeconds) ||
-            deltaSeconds <= 0.0) {
+            !std::isfinite(targetQ) ||
+            !std::isfinite(normalizedVelocity)) {
             return false;
         }
 
-        const double clampedTarget = std::clamp(targetQ, 0.0, 1.0);
-        qVelocity_ = (clampedTarget - q_) / deltaSeconds;
-        q_ = clampedTarget;
+        q_ = std::clamp(targetQ, 0.0, 1.0);
+        qVelocity_ = normalizedVelocity;
         return true;
     }
 
@@ -39,6 +41,18 @@ namespace rock_interactive_objects::mechanism
         }
         authority_ = MechanismAuthority::PlayerLatched;
         qVelocity_ = 0.0;
+        return true;
+    }
+
+    bool MechanismState::restorePlayerLatch(
+        const double q) noexcept
+    {
+        if (!std::isfinite(q)) {
+            return false;
+        }
+        q_ = std::clamp(q, 0.0, 1.0);
+        qVelocity_ = 0.0;
+        authority_ = MechanismAuthority::PlayerLatched;
         return true;
     }
 

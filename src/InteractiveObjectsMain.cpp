@@ -3,6 +3,7 @@
 #include "mechanism/CuratedCatalog.h"
 #include "runtime/InteractiveObjectRuntime.h"
 #include "runtime/NativeOpenCloseHook.h"
+#include "runtime/Serialization.h"
 
 #include <Windows.h>
 
@@ -59,8 +60,10 @@ namespace
             runtime.onPreLoadGame();
             break;
         case F4SE::MessagingInterface::kPostLoadGame:
-        case F4SE::MessagingInterface::kNewGame:
             runtime.onGameSessionReady();
+            break;
+        case F4SE::MessagingInterface::kNewGame:
+            runtime.onNewGame();
             break;
         default:
             break;
@@ -101,7 +104,7 @@ extern "C" DLLEXPORT bool F4SEAPI F4SEPlugin_Query(
 
         // F4SEVR reports its flat-compatible API runtime (1.10.138.0 on the
         // canonical 0.6.21 loader) here. This is the F4SE compatibility domain.
-        const auto requiredRuntime = F4SE::RUNTIME_LATEST_VR;
+        const auto requiredRuntime = F4SE::RUNTIME_1_10_138;
         if (a_f4se->RuntimeVersion() < requiredRuntime) {
             rock_interactive_objects::logger::critical(
                 "Unsupported F4SE compatibility runtime {} (need >= {}).",
@@ -155,6 +158,10 @@ extern "C" DLLEXPORT bool F4SEAPI F4SEPlugin_Load(
             !messaging->RegisterListener(f4seMessageHandler)) {
             rock_interactive_objects::logger::critical(
                 "F4SE messaging registration failed.");
+            return false;
+        }
+        if (!rock_interactive_objects::
+                serialization::install()) {
             return false;
         }
 

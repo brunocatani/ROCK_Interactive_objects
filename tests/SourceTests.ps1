@@ -36,6 +36,13 @@ $apiClientPath = Join-Path $Root "src\api\RockApiClient.cpp"
 $runtimePath = Join-Path $Root "src\runtime\InteractiveObjectRuntime.cpp"
 $nativeHookPath = Join-Path $Root "src\runtime\NativeOpenCloseHook.cpp"
 $statePath = Join-Path $Root "src\mechanism\MechanismState.cpp"
+$semanticPath = Join-Path $Root "src\mechanism\MechanismSemantics.cpp"
+$catalogIndexPath = Join-Path $Root "src\mechanism\CatalogIndex.cpp"
+$compatibilityPolicyPath = Join-Path $Root "src\mechanism\CompatibilityPolicy.cpp"
+$compatibilityPackPath = Join-Path $Root "src\mechanism\CompatibilityPack.cpp"
+$compatibilityLoaderPath = Join-Path $Root "src\runtime\CompatibilityLoader.cpp"
+$serializationPath = Join-Path $Root "src\runtime\InteractiveObjectSerialization.cpp"
+$serializationRegistrationPath = Join-Path $Root "src\runtime\Serialization.cpp"
 
 $main = Get-Content -LiteralPath $mainPath -Raw
 $cmake = Get-Content -LiteralPath $cmakePath -Raw
@@ -45,12 +52,20 @@ $apiClient = Get-Content -LiteralPath $apiClientPath -Raw
 $runtime = Get-Content -LiteralPath $runtimePath -Raw
 $nativeHook = Get-Content -LiteralPath $nativeHookPath -Raw
 $state = Get-Content -LiteralPath $statePath -Raw
+$semantics = Get-Content -LiteralPath $semanticPath -Raw
+$catalogIndex = Get-Content -LiteralPath $catalogIndexPath -Raw
+$compatibilityPolicy = Get-Content -LiteralPath $compatibilityPolicyPath -Raw
+$compatibilityPack = Get-Content -LiteralPath $compatibilityPackPath -Raw
+$compatibilityLoader = Get-Content -LiteralPath $compatibilityLoaderPath -Raw
+$serialization = Get-Content -LiteralPath $serializationPath -Raw
+$serializationRegistration = Get-Content -LiteralPath $serializationRegistrationPath -Raw
 
 Assert-Contains $main 'REL::Module::IsVR\(\)' "The plugin query must reject non-VR runtimes."
-Assert-Contains $main 'const auto requiredRuntime = F4SE::RUNTIME_LATEST_VR;' "The query must define the F4SEVR minimum in the compatibility-version domain."
+Assert-Contains $main 'const auto requiredRuntime = F4SE::RUNTIME_1_10_138;' "The query must use the canonical F4SEVR loader compatibility value."
 Assert-Contains $main 'RuntimeVersion\(\)\s*<\s*requiredRuntime' "The query must enforce the F4SEVR minimum compatibility runtime."
 Assert-Contains $main 'REL::Module::get\(\)\.version\(\)' "The query must read Fallout4VR.exe's actual file version through REL."
 Assert-Contains $main 'executableVersion\s*!=\s*F4SE::RUNTIME_VR_1_2_72' "The query must enforce the exact supported Fallout4VR.exe file version."
+Assert-NotContains $main 'RuntimeVersion\(\)[\s\S]{0,80}RUNTIME_LATEST_VR|RUNTIME_LATEST_VR[\s\S]{0,80}RuntimeVersion\(\)' "QueryInterface::RuntimeVersion must not use the executable-domain RUNTIME_LATEST_VR alias."
 Assert-NotContains $main 'RuntimeVersion\(\)\s*(?:==|!=|<=|>=|<|>)\s*F4SE::RUNTIME_VR_1_2_72' "QueryInterface::RuntimeVersion must never be compared to the executable file-version constant."
 Assert-Contains $main '(?s)F4SEPlugin_Query\(.+?\)\s+noexcept' "The query boundary must not propagate C++ exceptions."
 Assert-Contains $main '(?s)F4SEPlugin_Load\(.+?\)\s+noexcept' "The load boundary must not propagate C++ exceptions."
@@ -74,11 +89,26 @@ Assert-Contains $catalog 'OfficeFileCabinet01\.nif' "The approved office file-ca
 Assert-Contains $catalog 'OfficeFileCabinet02\.nif' "The verified office file-cabinet 02 definition is missing."
 Assert-Contains $catalog 'OfficeFileCabinet03\.nif' "The verified office file-cabinet 03 definition is missing."
 Assert-Contains $catalog 'B_DRAWER' "The verified file-cabinet drawer node is missing."
+Assert-Contains $catalog "0x000F'4735" "The refrigerator definition must name its verified Fallout4.esm base form."
+Assert-Contains $catalog "0x000B'D52E" "The file-cabinet policy must name verified Fallout4.esm base forms."
+Assert-Contains $catalog 'makeEndpointSemanticProfile\(\)' "Every built-in mechanism must own an explicit semantic profile."
 
 $mechanismFiles = Get-ChildItem -LiteralPath (Join-Path $Root "src\mechanism") -Recurse -File | Where-Object { $_.Extension -in @(".h", ".cpp") }
 $mechanismText = ($mechanismFiles | ForEach-Object { Get-Content -LiteralPath $_.FullName -Raw }) -join [Environment]::NewLine
 Assert-NotContains $mechanismText '\b(?:F4SE|REL|RE)::' "The mechanism foundation must remain independent of the engine and F4SE."
 Assert-Contains $state 'authority_\s*==\s*MechanismAuthority::PlayerLatched' "Only the latched authority may drive scene-node transforms."
+Assert-Contains $state 'qVelocity_\s*=\s*normalizedVelocity' "Mechanism state must preserve ROCK's authoritative coordinate velocity."
+Assert-NotContains $state '\(clampedTarget\s*-\s*q_\)\s*/' "Mechanism state must not rederive velocity from frame deltas."
+Assert-Contains $semantics 'rearmRadius' "Semantic detents must use a wider rearm band."
+Assert-Contains $semantics 'stableSeconds\s*>=\s*profile\.settleSeconds' "Semantic completion must require a stable duration."
+Assert-Contains $semantics 'stableSampleCount\s*>=\s*profile\.minimumSettleSamples' "Semantic completion must require consecutive stable observations."
+Assert-Contains $semantics 'SemanticEventKind::NativeTakeover' "Native takeover must explicitly invalidate semantic state."
+Assert-Contains $catalogIndex 'normalizedModelPathHash' "Catalogue candidates must be pre-indexed by normalized model path."
+Assert-Contains $catalogIndex 'AmbiguousDefinition' "Ambiguous catalogue definitions must fail closed."
+Assert-Contains $compatibilityPack 'kMaximumCompatibilityPackBytes' "Compatibility packs must enforce a hard file-size bound."
+Assert-Contains $compatibilityPack 'DirectiveBeforeHeader' "Compatibility directives must remain behind a versioned pack header."
+Assert-Contains $compatibilityPolicy 'ConflictingDirective' "Conflicting compatibility directives must fail closed."
+Assert-Contains $compatibilityPolicy 'AmbiguousDefinition' "Compatibility inclusions must not create ambiguous instance ownership."
 
 $productionSource = ((Get-ChildItem -LiteralPath (Join-Path $Root "src") -Recurse -File | ForEach-Object { Get-Content -LiteralPath $_.FullName -Raw }) -join [Environment]::NewLine) + [Environment]::NewLine + $cmake
 Assert-NotContains $productionSource 'PAPER|ROCK_Immersive_Weapons' "Interactive Objects must not require another ROCK consumer."
@@ -89,12 +119,20 @@ Assert-Contains $apiClient 'registerFrameCallbackForOwnerV1' "Runtime work must 
 Assert-Contains $apiClient 'setTouchGrabTargetsForScopeV1' "The addon must publish touch targets through the scoped V1 API."
 Assert-Contains $apiClient 'copyTouchGrabStatesForScopeV1' "The addon must consume provider-authoritative touch state."
 Assert-Contains $apiClient 'requestTouchGrabYieldV1' "Native activation must be able to request deterministic ROCK yield."
+Assert-Contains $runtime 'providerState\.coordinateVelocity' "Runtime semantics must consume ROCK's authoritative coordinate velocity."
+Assert-Contains $runtime 'coordinateFinite' "Provider coordinates must be finite in addition to carrying the validity flag."
+Assert-Contains $runtime '_compatibilityPolicy\.allows' "A model match must still pass built-in and compatibility instance policy."
+Assert-Contains $runtime '_catalogIndex\.candidates' "Current-cell discovery must use the immutable catalogue index."
+Assert-Contains $compatibilityLoader 'ROCK_Interactive_objects_' "Only namespaced compatibility-pack files may be loaded."
+Assert-Contains $compatibilityLoader 'LookupForm\(' "Compatibility form selectors must resolve through the active load order."
+Assert-Contains $compatibilityLoader 'installBuiltInFallback' "Malformed compatibility data must fall back to built-in exact policy."
 Assert-Contains $runtime "kTesActivateEventSourceGetterRva\s*=\s*0x0042'A390" "Native activation takeover must use the verified Fallout4VR.exe 1.2.72 event-source getter."
 Assert-Contains $runtime 'kTesActivateEventSourceGetterSignature' "The fixed FO4VR event-source getter must have an instruction-signature preflight."
 Assert-Contains $runtime 'getTesActivateEventSourceFo4Vr\(\)' "Native activation takeover must register with the FO4VR engine activation event."
 Assert-NotContains $runtime 'TESActivateEvent::GetEventSource\(\)' "The unmapped flat Address Library event-source getter must not be invoked in FO4VR."
 Assert-Contains $runtime 'std::atomic<std::uint32_t>::is_always_lock_free' "Cross-thread native notifications must use a lock-free fixed-capacity mailbox."
 Assert-Contains $runtime 'consumePendingNativeRequests\(\)' "Native notifications must be consumed on ROCK's owner-frame path."
+Assert-Contains $runtime '(?s)_pendingNativeRequestOverflow\.exchange.+_persisted\.clear\(\).+requestNativeTakeover' "Mailbox overflow must fail closed by invalidating persistence and yielding every tracked mechanism."
 Assert-NotContains $runtime '_sessionActive' "ROCK's provider lifecycle must be the sole gameplay-readiness authority."
 Assert-Contains $runtime 'ROCK touch-target lifecycle admitted' "The first usable provider frame must be observable in the runtime log."
 Assert-Contains $runtime 'Mechanism scan cell=' "Every changed scan outcome must produce a bounded diagnostic summary."
@@ -111,6 +149,17 @@ Assert-Contains $runtime 'lock->flags\s*&\s*kReferenceLockFlagLocked' "Locked re
 Assert-Contains $runtime 'GetByType<RE::ExtraTeleport>' "Load doors must never enter curated physical authority."
 Assert-Contains $runtime '(?s)frameAllowsSceneWrites\(snapshot\).+applyLatchedPoses\(\)' "Scene writes must remain behind ROCK's lifecycle write gate."
 Assert-Contains $runtime 'shouldApplyPlayerPose\(\)' "Scene writes must remain behind the latched-authority state gate."
+Assert-Contains $runtime '(?s)ROCK gameplay writes blocked.+NativeTakeoverDisposition::\s*LifecycleSafety|NativeTakeoverDisposition::\s*LifecycleSafety.+ROCK gameplay writes blocked' "Menu/config blocking must use a reversible lifecycle-safety yield."
+Assert-Contains $runtime '(?s)native open/close request.+NativeTakeoverDisposition::\s*ExternalAuthority|NativeTakeoverDisposition::\s*ExternalAuthority.+native open/close request' "Observed native requests must use destructive external-authority takeover."
+Assert-Contains $runtime 'preservingLifecycleLatch' "Serialization must retain a lifecycle-safety latch while live authority is temporarily native."
+Assert-Contains $runtime 'was superseded by external' "An external request must upgrade and invalidate an in-flight lifecycle yield."
+Assert-Contains $serializationRegistration 'SetUniqueID' "The addon must own a stable F4SE serialization identity."
+Assert-Contains $serializationRegistration 'SetSaveCallback' "Partial coordinates must register an F4SE save callback."
+Assert-Contains $serializationRegistration 'SetLoadCallback' "Partial coordinates must register an F4SE load callback."
+Assert-Contains $serializationRegistration 'SetRevertCallback' "Partial coordinates must clear on F4SE revert."
+Assert-Contains $serialization 'ResolveFormID' "Serialized placed references must be remapped through F4SE."
+Assert-Contains $serialization 'stableDefinitionKey' "Serialized state must bind to a stable mechanism-definition key."
+Assert-Contains $serialization 'kMaximumPersistedMechanismStates' "Serialized state counts must remain bounded."
 
 Assert-Contains $cmake 'BUILD_ROCK_INTERACTIVE_OBJECTS_TESTS' "The focused test preset must remain wired into CMake."
 Assert-Contains $cmake 'POST_BUILD_COPY_PLUGIN' "The required auto-deploying build path must remain wired into CMake."

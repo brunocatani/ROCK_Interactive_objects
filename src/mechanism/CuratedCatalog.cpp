@@ -1,7 +1,9 @@
 #include "mechanism/CuratedCatalog.h"
 
+#include "mechanism/CatalogIndex.h"
+
 #include <array>
-#include <cctype>
+#include <span>
 
 namespace rock_interactive_objects::mechanism
 {
@@ -9,10 +11,34 @@ namespace rock_interactive_objects::mechanism
     {
         constexpr double kRefrigeratorOpenAngleRadians = 1.658062696;
 
+        template <std::size_t N>
+        void setAllowedBaseForms(
+            MechanismDefinition& definition,
+            const std::array<std::uint32_t, N>&
+                formIds) noexcept
+        {
+            static_assert(
+                N <= kMaximumAllowedBaseFormsPerDefinition);
+            definition.instancePolicy.allowedBaseFormCount =
+                formIds.size();
+            for (std::size_t index = 0;
+                 index < formIds.size();
+                 ++index) {
+                definition.instancePolicy.
+                    allowedBaseFormIds[index] =
+                    formIds[index];
+            }
+            definition.instancePolicy.requireExactBaseForm =
+                true;
+        }
+
+        template <std::size_t N>
         [[nodiscard]] MechanismDefinition makeRefrigeratorDoor(
             const std::string_view identifier,
             const std::string_view modelPath,
-            const std::string_view movingNode) noexcept
+            const std::string_view movingNode,
+            const std::array<std::uint32_t, N>&
+                allowedBaseFormIds) noexcept
         {
             constexpr Vec3 pivot{ 31.897461, -25.118622, 95.499191 };
             constexpr Vec3 axis{ 0.0, 0.0, 1.0 };
@@ -30,6 +56,11 @@ namespace rock_interactive_objects::mechanism
             };
             definition.releaseBehavior = ReleaseBehavior::HoldWhereReleased;
             definition.nativeRequestPolicy = NativeRequestPolicy::YieldImmediately;
+            setAllowedBaseForms(
+                definition,
+                allowedBaseFormIds);
+            definition.semanticProfile =
+                makeEndpointSemanticProfile();
             definition.collisionFollowsMovingNode = true;
             definition.fixedAndMovingBodiesSharePhysicsSystem = false;
 
@@ -47,11 +78,14 @@ namespace rock_interactive_objects::mechanism
             return definition;
         }
 
+        template <std::size_t N>
         [[nodiscard]] MechanismDefinition makeOfficeFileCabinetDrawer(
             const std::string_view identifier,
             const std::string_view modelPath,
             const Vec3 closedOrigin,
-            const double travel) noexcept
+            const double travel,
+            const std::array<std::uint32_t, N>&
+                allowedBaseFormIds) noexcept
         {
             constexpr Vec3 axis{ 0.0, -1.0, 0.0 };
 
@@ -68,6 +102,11 @@ namespace rock_interactive_objects::mechanism
             };
             definition.releaseBehavior = ReleaseBehavior::HoldWhereReleased;
             definition.nativeRequestPolicy = NativeRequestPolicy::YieldImmediately;
+            setAllowedBaseForms(
+                definition,
+                allowedBaseFormIds);
+            definition.semanticProfile =
+                makeEndpointSemanticProfile();
             definition.collisionFollowsMovingNode = true;
             definition.fixedAndMovingBodiesSharePhysicsSystem = true;
 
@@ -84,62 +123,6 @@ namespace rock_interactive_objects::mechanism
             });
             return definition;
         }
-
-        [[nodiscard]] char canonicalPathCharacter(const char character) noexcept
-        {
-            if (character == '/') {
-                return '\\';
-            }
-            return static_cast<char>(
-                std::tolower(static_cast<unsigned char>(character)));
-        }
-
-        [[nodiscard]] bool beginsWithMeshesPrefix(
-            const std::string_view path) noexcept
-        {
-            constexpr std::string_view prefix = "meshes\\";
-            if (path.size() < prefix.size()) {
-                return false;
-            }
-            for (std::size_t index = 0; index < prefix.size(); ++index) {
-                if (canonicalPathCharacter(path[index]) != prefix[index]) {
-                    return false;
-                }
-            }
-            return true;
-        }
-
-        [[nodiscard]] std::string_view withoutOptionalMeshesPrefix(
-            const std::string_view path) noexcept
-        {
-            constexpr std::size_t prefixLength = 7;
-            return beginsWithMeshesPrefix(path) ? path.substr(prefixLength) : path;
-        }
-
-        [[nodiscard]] bool equalsCanonical(
-            const std::string_view leftValue,
-            const std::string_view rightValue,
-            const bool stripMeshesPrefix) noexcept
-        {
-            const std::string_view left =
-                stripMeshesPrefix ?
-                    withoutOptionalMeshesPrefix(leftValue) :
-                    leftValue;
-            const std::string_view right =
-                stripMeshesPrefix ?
-                    withoutOptionalMeshesPrefix(rightValue) :
-                    rightValue;
-            if (left.size() != right.size()) {
-                return false;
-            }
-            for (std::size_t index = 0; index < left.size(); ++index) {
-                if (canonicalPathCharacter(left[index]) !=
-                    canonicalPathCharacter(right[index])) {
-                    return false;
-                }
-            }
-            return true;
-        }
     }
 
     std::span<const MechanismDefinition> curatedCatalog() noexcept
@@ -155,30 +138,68 @@ namespace rock_interactive_objects::mechanism
             makeRefrigeratorDoor(
                 "player-house-refrigerator-exterior-door",
                 "SetDressing\\PlayerHouse\\PlayerHouse_KitchenRefrigeratorDoor02.nif",
-                "PlayerHouse_Ruin_KitchenRefrigeratorDoorMesh002"),
+                "PlayerHouse_Ruin_KitchenRefrigeratorDoorMesh002",
+                std::array<std::uint32_t, 1>{
+                    0x000F'4735
+                }),
             makeRefrigeratorDoor(
                 "player-house-ruin-refrigerator-exterior-door-01",
                 "SetDressing\\PlayerHouse_Ruin\\PlayerHouse_Ruin_KitchenRefrigeratorDoor01.nif",
-                "PlayerHouse_Ruin_KitchenRefrigeratorDoorMesh003"),
+                "PlayerHouse_Ruin_KitchenRefrigeratorDoorMesh003",
+                std::array<std::uint32_t, 4>{
+                    0x000A'B71F,
+                    0x000A'B723,
+                    0x000A'B724,
+                    0x000A'B725
+                }),
             makeRefrigeratorDoor(
                 "player-house-ruin-refrigerator-exterior-door-03",
                 "SetDressing\\PlayerHouse_Ruin\\PlayerHouse_Ruin_KitchenRefrigeratorDoor03.nif",
-                "PlayerHouse_Ruin_KitchenRefrigeratorDoorMesh003"),
+                "PlayerHouse_Ruin_KitchenRefrigeratorDoorMesh003",
+                std::array<std::uint32_t, 1>{
+                    0x001A'8A30
+                }),
             makeOfficeFileCabinetDrawer(
                 "office-file-cabinet-01-drawer",
                 "SetDressing\\Office\\OfficeFileCabinet01.nif",
                 { 0.0, -35.753410, 65.298012 },
-                11.382073),
+                11.382073,
+                std::array<std::uint32_t, 8>{
+                    0x000B'97FD,
+                    0x000B'97FC,
+                    0x000B'97F9,
+                    0x000B'342B,
+                    0x000B'342A,
+                    0x000A'E52D,
+                    0x000A'E52A,
+                    0x0004'9622
+                }),
             makeOfficeFileCabinetDrawer(
                 "office-file-cabinet-02-drawer",
                 "SetDressing\\Office\\OfficeFileCabinet02.nif",
                 { 0.080292, -15.505054, 55.984535 },
-                7.847733),
+                7.847733,
+                std::array<std::uint32_t, 7>{
+                    0x000D'20A3,
+                    0x000B'D536,
+                    0x000B'D52E,
+                    0x000B'D52C,
+                    0x000B'D52B,
+                    0x000B'D52A,
+                    0x000B'D529
+                }),
             makeOfficeFileCabinetDrawer(
                 "office-file-cabinet-03-drawer",
                 "SetDressing\\Office\\OfficeFileCabinet03.nif",
                 { -0.084137, -14.303509, 31.320702 },
-                7.847732)
+                7.847732,
+                std::array<std::uint32_t, 5>{
+                    0x000B'D535,
+                    0x000B'D534,
+                    0x000B'D533,
+                    0x000B'D531,
+                    0x000B'D52F
+                })
         };
         return definitions;
     }
@@ -200,8 +221,14 @@ namespace rock_interactive_objects::mechanism
         const std::string_view movingNode) noexcept
     {
         for (const auto& definition : curatedCatalog()) {
-            if (equalsCanonical(modelPath, definition.modelPath, true) &&
-                equalsCanonical(movingNode, definition.movingNode, false)) {
+            if (catalogTextEquals(
+                    modelPath,
+                    definition.modelPath,
+                    true) &&
+                catalogTextEquals(
+                    movingNode,
+                    definition.movingNode,
+                    false)) {
                 return &definition;
             }
         }

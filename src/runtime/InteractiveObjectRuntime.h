@@ -1,8 +1,12 @@
 #pragma once
 
 #include "api/RockApiClient.h"
+#include "mechanism/CatalogIndex.h"
+#include "mechanism/CompatibilityPolicy.h"
 #include "mechanism/MathTypes.h"
+#include "mechanism/MechanismSemantics.h"
 #include "mechanism/MechanismState.h"
+#include "mechanism/PersistedStateStore.h"
 
 #include "RE/Fallout.h"
 
@@ -10,6 +14,11 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+
+namespace F4SE
+{
+    class SerializationInterface;
+}
 
 namespace rock_interactive_objects
 {
@@ -23,6 +32,14 @@ namespace rock_interactive_objects
         void onGameDataReady() noexcept;
         void onPreLoadGame() noexcept;
         void onGameSessionReady() noexcept;
+        void onNewGame() noexcept;
+        void onSerializationSave(
+            const F4SE::SerializationInterface*
+                serialization) noexcept;
+        void onSerializationLoad(
+            const F4SE::SerializationInterface*
+                serialization) noexcept;
+        void onSerializationRevert() noexcept;
         void queueNativeOpenCloseRequest(
             std::uint32_t referenceFormId) noexcept;
 
@@ -39,6 +56,12 @@ namespace rock_interactive_objects
         static constexpr std::uint64_t kTouchScopeToken =
             0x524F'494F'424A'5631ull;
 
+        enum class NativeTakeoverDisposition : std::uint8_t
+        {
+            ExternalAuthority,
+            LifecycleSafety
+        };
+
         struct TrackedMechanism
         {
             bool active{ false };
@@ -52,7 +75,9 @@ namespace rock_interactive_objects
             std::uint64_t targetId{ 0 };
             std::uint32_t targetGeneration{ 0 };
             mechanism::MechanismState state{};
+            mechanism::MechanismSemanticState semantic{};
             std::uint64_t lastProviderSequence{ 0 };
+            std::uint64_t lastSemanticUpdateFrame{ 0 };
             rock::provider::RockProviderTouchGrabPhaseV1
                 lastProviderPhase{
                     rock::provider::
@@ -60,11 +85,20 @@ namespace rock_interactive_objects
                 };
             bool nativeTakeoverRequested{ false };
             bool nativeTakeoverActive{ false };
+            NativeTakeoverDisposition
+                nativeTakeoverDisposition{
+                    NativeTakeoverDisposition::
+                        ExternalAuthority
+                };
             std::uint32_t nativeTakeoverWaitFrames{ 0 };
             std::uint32_t nativeMotionFrames{ 0 };
             std::uint32_t nativeStableFrames{ 0 };
             bool hasNativePoseSample{ false };
             mechanism::Pose lastNativePose{};
+            bool resumeLatchedAfterNativeSettle{ false };
+            double resumeLatchedQ{};
+            mechanism::MechanismSemanticSnapshot
+                resumeLatchedSemantic{};
         };
 
         struct ResolvedMechanism
@@ -112,6 +146,9 @@ namespace rock_interactive_objects
         void consumeProviderStates(
             const rock::provider::RockProviderFrameSnapshot&
                 snapshot) noexcept;
+        void advanceLatchedSemantics(
+            const rock::provider::RockProviderFrameSnapshot&
+                snapshot) noexcept;
         void consumePendingNativeRequests() noexcept;
         void clearPendingNativeRequests() noexcept;
         void advanceNativeTakeovers() noexcept;
@@ -119,21 +156,41 @@ namespace rock_interactive_objects
             const rock::provider::RockProviderFrameSnapshot&
                 snapshot) noexcept;
         void applyLatchedPoses() noexcept;
+        void recordSemanticUpdate(
+            TrackedMechanism& tracked,
+            const mechanism::SemanticUpdate& update) noexcept;
+        void captureTrackedPersistence() noexcept;
+        void persistTracked(
+            const TrackedMechanism& tracked) noexcept;
+        void erasePersisted(
+            const TrackedMechanism& tracked) noexcept;
 
         [[nodiscard]] bool resolveTracked(
             const TrackedMechanism& tracked,
             ResolvedMechanism& out) const noexcept;
         [[nodiscard]] std::uint32_t nextTargetGeneration()
             noexcept;
+        void prepareNativeTakeover(
+            TrackedMechanism& tracked,
+            NativeTakeoverDisposition disposition) noexcept;
         void beginNativeTakeover(
+            TrackedMechanism& tracked,
+            NativeTakeoverDisposition disposition,
+            const char* reason) noexcept;
+        void activatePreparedNativeTakeover(
             TrackedMechanism& tracked,
             const char* reason) noexcept;
         void requestNativeTakeover(
             TrackedMechanism& tracked,
+            NativeTakeoverDisposition disposition,
             const char* reason) noexcept;
 
         std::array<TrackedMechanism, kMaximumTrackedMechanisms>
             _tracked{};
+        mechanism::CatalogIndex _catalogIndex{};
+        mechanism::CompatibilityPolicy
+            _compatibilityPolicy{};
+        mechanism::PersistedStateStore _persisted{};
         /*
          * Native open/close dispatch may originate outside ROCK's owner
          * frame. Producers only exchange FormIDs through this bounded,
@@ -165,5 +222,6 @@ namespace rock_interactive_objects
         bool _hasScanSummary{ false };
         bool _providerBlockedFrameLogged{ false };
         bool _providerReadyFrameLogged{ false };
+        bool _persistenceCapacityLogged{ false };
     };
 }

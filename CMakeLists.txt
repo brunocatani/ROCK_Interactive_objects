@@ -60,19 +60,29 @@ configure_file("${ROOT_DIR}/cmake/version.rc.in" "${BUILD_DIR}/version.rc" @ONLY
 configure_file("${ROOT_DIR}/cmake/Version.h.in" "${BUILD_DIR}/include/Version.h" @ONLY)
 
 set(CORE_HEADERS
+  "${SOURCE_DIR}/mechanism/CatalogIndex.h"
+  "${SOURCE_DIR}/mechanism/CompatibilityPack.h"
+  "${SOURCE_DIR}/mechanism/CompatibilityPolicy.h"
   "${SOURCE_DIR}/mechanism/CuratedCatalog.h"
   "${SOURCE_DIR}/mechanism/MathTypes.h"
   "${SOURCE_DIR}/mechanism/MechanismDefinition.h"
   "${SOURCE_DIR}/mechanism/MechanismFit.h"
+  "${SOURCE_DIR}/mechanism/MechanismSemantics.h"
   "${SOURCE_DIR}/mechanism/MechanismState.h"
   "${SOURCE_DIR}/mechanism/MotionPath.h"
+  "${SOURCE_DIR}/mechanism/PersistedStateStore.h"
 )
 set(CORE_SOURCES
+  "${SOURCE_DIR}/mechanism/CatalogIndex.cpp"
+  "${SOURCE_DIR}/mechanism/CompatibilityPack.cpp"
+  "${SOURCE_DIR}/mechanism/CompatibilityPolicy.cpp"
   "${SOURCE_DIR}/mechanism/CuratedCatalog.cpp"
   "${SOURCE_DIR}/mechanism/MechanismDefinition.cpp"
   "${SOURCE_DIR}/mechanism/MechanismFit.cpp"
+  "${SOURCE_DIR}/mechanism/MechanismSemantics.cpp"
   "${SOURCE_DIR}/mechanism/MechanismState.cpp"
   "${SOURCE_DIR}/mechanism/MotionPath.cpp"
+  "${SOURCE_DIR}/mechanism/PersistedStateStore.cpp"
 )
 
 add_library(ROCKInteractiveObjectsCore STATIC ${CORE_HEADERS} ${CORE_SOURCES})
@@ -92,10 +102,15 @@ add_library(${PROJECT_NAME} SHARED
   "${SOURCE_DIR}/api/RockApiClient.h"
   "${SOURCE_DIR}/InteractiveObjectsMain.cpp"
   "${SOURCE_DIR}/PCH.h"
+  "${SOURCE_DIR}/runtime/CompatibilityLoader.cpp"
+  "${SOURCE_DIR}/runtime/CompatibilityLoader.h"
   "${SOURCE_DIR}/runtime/InteractiveObjectRuntime.cpp"
   "${SOURCE_DIR}/runtime/InteractiveObjectRuntime.h"
+  "${SOURCE_DIR}/runtime/InteractiveObjectSerialization.cpp"
   "${SOURCE_DIR}/runtime/NativeOpenCloseHook.cpp"
   "${SOURCE_DIR}/runtime/NativeOpenCloseHook.h"
+  "${SOURCE_DIR}/runtime/Serialization.cpp"
+  "${SOURCE_DIR}/runtime/Serialization.h"
   "${SOURCE_DIR}/support/Logger.h"
   "${BUILD_DIR}/include/Version.h"
   "${BUILD_DIR}/version.rc"

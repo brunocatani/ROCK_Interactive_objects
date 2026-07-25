@@ -14,9 +14,14 @@ namespace rock_interactive_objects::mechanism
     class MechanismState
     {
     public:
-        [[nodiscard]] bool beginPlayerDrive(double currentQ) noexcept;
-        [[nodiscard]] bool applyPlayerTarget(double targetQ, double deltaSeconds) noexcept;
+        [[nodiscard]] bool beginPlayerDrive(
+            double currentQ,
+            double normalizedVelocity = 0.0) noexcept;
+        [[nodiscard]] bool applyPlayerTarget(
+            double targetQ,
+            double normalizedVelocity) noexcept;
         [[nodiscard]] bool releasePlayerDrive() noexcept;
+        [[nodiscard]] bool restorePlayerLatch(double q) noexcept;
 
         // Scripts, NPCs, and native activation requests call this boundary.
         // The addon stops publishing its pose immediately and native behavior wins.

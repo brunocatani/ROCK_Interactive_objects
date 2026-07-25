@@ -1,11 +1,17 @@
+#include "mechanism/CatalogIndex.h"
+#include "mechanism/CompatibilityPack.h"
+#include "mechanism/CompatibilityPolicy.h"
 #include "mechanism/CuratedCatalog.h"
 #include "mechanism/MechanismFit.h"
+#include "mechanism/MechanismSemantics.h"
 #include "mechanism/MechanismState.h"
+#include "mechanism/PersistedStateStore.h"
 
 #include <array>
 #include <cmath>
 #include <iostream>
 #include <limits>
+#include <string>
 #include <string_view>
 
 namespace
@@ -32,6 +38,18 @@ namespace
             std::isfinite(actual) &&
                 std::abs(actual - expected) <= tolerance,
             description);
+    }
+
+    [[nodiscard]] bool hasEvent(
+        const SemanticUpdate& update,
+        const SemanticEventKind kind)
+    {
+        for (const auto& event : update.events()) {
+            if (event.kind == kind) {
+                return true;
+            }
+        }
+        return false;
     }
 
     void testMotionPath()
@@ -217,6 +235,21 @@ namespace
         const auto definitions = curatedCatalog();
         check(definitions.size() == 6, "catalog covers all verified initial variants");
 
+        CatalogIndex index{};
+        check(
+            index.build(definitions) ==
+                CatalogIndexStatus::Valid,
+            "curated catalogue builds an immutable lookup index");
+        const auto indexedRefrigerator =
+            index.candidates(
+                "Meshes/SetDressing/PlayerHouse/"
+                "PlayerHouse_KitchenRefrigeratorDoor02.nif",
+                definitions);
+        check(
+            indexedRefrigerator.count == 1 &&
+                !indexedRefrigerator.overflow,
+            "catalogue index resolves the refrigerator without a full scan");
+
         const auto* refrigerator = findCuratedMechanism(
             "Meshes/SetDressing/PlayerHouse/"
             "PlayerHouse_KitchenRefrigeratorDoor02.nif",
@@ -236,6 +269,21 @@ namespace
                 1.658062696,
                 1.0e-9,
                 "refrigerator open angle is preserved");
+            check(
+                definitionAllowsReference(
+                    *refrigerator,
+                    0x000F4735,
+                    0x000F4737),
+                "verified refrigerator base form passes instance policy");
+            check(
+                !definitionAllowsReference(
+                    *refrigerator,
+                    0x0BADF00D,
+                    0x000F4737),
+                "a mesh-reusing unknown base form fails closed");
+            check(
+                stableDefinitionKey(*refrigerator) != 0,
+                "catalogue definitions expose stable persistence keys");
         }
 
         const auto* ruinedRefrigerator01 = findCuratedMechanism(
@@ -315,6 +363,264 @@ namespace
         }
     }
 
+    void testCompatibilityPolicy()
+    {
+        const auto definitions = curatedCatalog();
+        CompatibilityPolicy builtIn{};
+        check(
+            builtIn.seal(definitions) ==
+                CompatibilityPolicyStatus::Valid,
+            "an empty compatibility overlay seals over built-in policy");
+        check(
+            builtIn.allows(
+                definitions[0],
+                0,
+                0x000F4735,
+                0x00123456),
+            "sealed empty overlay preserves verified built-in bases");
+        check(
+            !builtIn.allows(
+                definitions[0],
+                0,
+                0x00123456,
+                0x00123456),
+            "sealed empty overlay does not widen built-in policy");
+
+        CompatibilityPolicy included{};
+        check(
+            included.append({
+                .definitionIndex = 0,
+                .kind =
+                    CompatibilityDirectiveKind::IncludeBase,
+                .formId = 0x00123456
+            }) == CompatibilityPolicyStatus::Valid &&
+                included.seal(definitions) ==
+                    CompatibilityPolicyStatus::Valid,
+            "a valid compatibility base inclusion seals");
+        check(
+            included.allows(
+                definitions[0],
+                0,
+                0x00123456,
+                0x00ABCDEF),
+            "compatibility inclusion extends only its named definition");
+
+        CompatibilityPolicy excluded{};
+        check(
+            excluded.append({
+                .definitionIndex = 0,
+                .kind =
+                    CompatibilityDirectiveKind::ExcludeBase,
+                .formId = 0x000F4735
+            }) == CompatibilityPolicyStatus::Valid &&
+                excluded.append({
+                    .definitionIndex = 0,
+                    .kind =
+                        CompatibilityDirectiveKind::
+                            ExcludeReference,
+                    .formId = 0x00ABCDEF
+                }) == CompatibilityPolicyStatus::Valid &&
+                excluded.seal(definitions) ==
+                    CompatibilityPolicyStatus::Valid,
+            "base and placed-reference exclusions seal");
+        check(
+            !excluded.allows(
+                definitions[0],
+                0,
+                0x000F4735,
+                0x00111111),
+            "base exclusion overrides a built-in inclusion");
+
+        CompatibilityPolicy referenceExcluded{};
+        check(
+            referenceExcluded.append({
+                .definitionIndex = 0,
+                .kind =
+                    CompatibilityDirectiveKind::
+                        ExcludeReference,
+                .formId = 0x00ABCDEF
+            }) == CompatibilityPolicyStatus::Valid &&
+                referenceExcluded.seal(definitions) ==
+                    CompatibilityPolicyStatus::Valid,
+            "reference-only exclusion seals independently");
+        check(
+            !referenceExcluded.allows(
+                definitions[0],
+                0,
+                0x000F4735,
+                0x00ABCDEF) &&
+                referenceExcluded.allows(
+                    definitions[0],
+                    0,
+                    0x000F4735,
+                    0x00ABCDE0),
+            "reference exclusion narrows one placed instance only");
+
+        CompatibilityPolicy conflict{};
+        static_cast<void>(conflict.append({
+            .definitionIndex = 0,
+            .kind =
+                CompatibilityDirectiveKind::IncludeBase,
+            .formId = 0x00123456
+        }));
+        static_cast<void>(conflict.append({
+            .definitionIndex = 0,
+            .kind =
+                CompatibilityDirectiveKind::ExcludeBase,
+            .formId = 0x00123456
+        }));
+        check(
+            conflict.seal(definitions) ==
+                CompatibilityPolicyStatus::
+                    ConflictingDirective,
+            "contradictory compatibility directives fail closed");
+
+        CompatibilityPolicy invalidKind{};
+        check(
+            invalidKind.append({
+                .definitionIndex = 0,
+                .kind =
+                    static_cast<
+                        CompatibilityDirectiveKind>(99),
+                .formId = 0x00123456
+            }) ==
+                CompatibilityPolicyStatus::
+                    InvalidDirective,
+            "unknown compatibility directive kinds fail closed");
+
+        std::array<MechanismDefinition, 2> ambiguous{
+            definitions[0],
+            definitions[0]
+        };
+        ambiguous[0].identifier = "ambiguous-left";
+        ambiguous[1].identifier = "ambiguous-right";
+        ambiguous[0].instancePolicy.allowedBaseFormCount = 1;
+        ambiguous[0].instancePolicy.allowedBaseFormIds[0] =
+            0x10;
+        ambiguous[1].instancePolicy.allowedBaseFormCount = 1;
+        ambiguous[1].instancePolicy.allowedBaseFormIds[0] =
+            0x20;
+        CompatibilityPolicy ambiguousPolicy{};
+        static_cast<void>(ambiguousPolicy.append({
+            .definitionIndex = 0,
+            .kind =
+                CompatibilityDirectiveKind::IncludeBase,
+            .formId = 0x20
+        }));
+        check(
+            ambiguousPolicy.seal(ambiguous) ==
+                CompatibilityPolicyStatus::
+                    AmbiguousDefinition,
+            "overlay cannot make same-model definitions ambiguous");
+    }
+
+    void testCompatibilityPackParser()
+    {
+        constexpr std::string_view validPack =
+            "# bounded compatibility pack\n"
+            "schema, 1\n"
+            "pack, test-pack\n"
+            "include_base, "
+            "player-house-refrigerator-exterior-door, "
+            "Example Plugin.esp, 0x001234\n"
+            "exclude_base, "
+            "office-file-cabinet-01-drawer, "
+            "Fallout4.esm, 000456\n"
+            "exclude_reference, "
+            "office-file-cabinet-01-drawer, "
+            "Example Plugin.esp, 00ABCD\n";
+        CompatibilityPack pack{};
+        const auto parsed =
+            parseCompatibilityPack(validPack, pack);
+        check(
+            parsed.valid() &&
+                std::string_view(pack.identifier.data()) ==
+                    "test-pack" &&
+                pack.selectorCount == 3,
+            "versioned compatibility pack parses into owned bounded data");
+        if (pack.selectorCount == 3) {
+            check(
+                pack.selectors[0].kind ==
+                        CompatibilityDirectiveKind::
+                            IncludeBase &&
+                    pack.selectors[0].localFormId ==
+                        0x001234 &&
+                    std::string_view(
+                        pack.selectors[0].
+                            pluginName.data()) ==
+                        "Example Plugin.esp",
+                "pack parser preserves selector kind, plugin, and local form");
+        }
+
+        CompatibilityPack invalid{};
+        const auto earlyDirective =
+            parseCompatibilityPack(
+                "include_base,definition,Fallout4.esm,1\n"
+                "schema,1\n"
+                "pack,test\n",
+                invalid);
+        check(
+            earlyDirective.status ==
+                CompatibilityPackStatus::
+                    DirectiveBeforeHeader,
+            "pack directives cannot precede schema and identity");
+
+        const auto unsafePlugin =
+            parseCompatibilityPack(
+                "schema,1\n"
+                "pack,test\n"
+                "include_base,definition,..\\Unsafe.esp,1\n",
+                invalid);
+        check(
+            unsafePlugin.status ==
+                CompatibilityPackStatus::
+                    InvalidPluginName,
+            "pack parser rejects plugin paths and traversal");
+
+        const auto unknownSchema =
+            parseCompatibilityPack(
+                "schema,2\npack,test\n",
+                invalid);
+        check(
+            unknownSchema.status ==
+                CompatibilityPackStatus::
+                    UnsupportedSchema,
+            "compatibility schema versions are independent and fail closed");
+
+        const std::string oversizedDefinition(
+            kMaximumCompatibilityDefinitionIdBytes,
+            'a');
+        const auto oversizedDefinitionResult =
+            parseCompatibilityPack(
+                "schema,1\npack,test\ninclude_base," +
+                    oversizedDefinition +
+                    ",Fallout4.esm,1\n",
+                invalid);
+        check(
+            oversizedDefinitionResult.status ==
+                CompatibilityPackStatus::
+                    InvalidDefinitionIdentifier,
+            "oversized definition identifiers report their exact field failure");
+
+        const std::string oversizedPlugin =
+            std::string(
+                kMaximumCompatibilityPluginNameBytes - 4,
+                'a') +
+            ".esp";
+        const auto oversizedPluginResult =
+            parseCompatibilityPack(
+                "schema,1\npack,test\ninclude_base,"
+                "definition," +
+                    oversizedPlugin +
+                    ",1\n",
+                invalid);
+        check(
+            oversizedPluginResult.status ==
+                CompatibilityPackStatus::
+                    InvalidPluginName,
+            "oversized plugin names report their exact field failure");
+    }
+
     void testStatePolicy()
     {
         MechanismState state{};
@@ -328,9 +634,13 @@ namespace
             !state.shouldApplyPlayerPose(),
             "ROCK remains the only scene writer during physical drive");
         check(
-            state.applyPlayerTarget(0.75, 0.5),
-            "player drive accepts a finite target");
-        checkNear(state.qVelocity(), 1.0, 1.0e-9, "drive records scalar velocity");
+            state.applyPlayerTarget(0.75, 1.25),
+            "player drive accepts provider-authoritative state");
+        checkNear(
+            state.qVelocity(),
+            1.25,
+            1.0e-9,
+            "drive preserves provider-authoritative normalized velocity");
         check(
             state.releasePlayerDrive(),
             "release transitions from driven to latched");
@@ -352,6 +662,199 @@ namespace
         check(
             !state.applyPlayerTarget(0.2, 0.1),
             "native authority rejects stale player targets");
+
+        check(
+            state.restorePlayerLatch(0.4),
+            "serialized coordinates restore as a stationary latch");
+        check(
+            state.authority() ==
+                MechanismAuthority::PlayerLatched,
+            "restored partial state never recreates a live hand drive");
+    }
+
+    void testSemanticState()
+    {
+        const auto profile = makeEndpointSemanticProfile();
+        check(
+            validateSemanticProfile(profile) ==
+                SemanticProfileStatus::Valid,
+            "endpoint semantic profile validates");
+
+        MechanismSemanticState state{};
+        check(
+            state.initialize(profile, 0.5, 10),
+            "semantic state initializes without emitting a false edge");
+
+        auto update =
+            state.observe(profile, 0.55, 0.1, 0.01, 10);
+        check(
+            hasEvent(
+                update,
+                SemanticEventKind::MotionStarted),
+            "semantic state detects motion start");
+        check(
+            hasEvent(
+                update,
+                SemanticEventKind::DirectionChanged),
+            "semantic state records initial positive direction");
+
+        update =
+            state.observe(profile, 0.52, -0.1, 0.01, 10);
+        check(
+            hasEvent(update, SemanticEventKind::Reversed),
+            "semantic state detects direction reversal");
+
+        update =
+            state.observe(profile, 1.0, 0.2, 0.01, 10);
+        check(
+            hasEvent(
+                update,
+                SemanticEventKind::EndpointEntered),
+            "endpoint entry is edge-triggered even across a wide sample");
+        update =
+            state.observe(profile, 1.0, 0.0, 0.5, 10);
+        check(
+            !hasEvent(
+                update,
+                SemanticEventKind::EndpointSettled),
+            "one long quiet sample cannot settle an endpoint");
+        update =
+            state.observe(profile, 1.0, 0.0, 0.001, 10);
+        check(
+            hasEvent(
+                update,
+                SemanticEventKind::EndpointSettled),
+            "stable duration settles an endpoint");
+        update =
+            state.observe(profile, 0.99, 0.0, 0.2, 10);
+        check(
+            !hasEvent(
+                update,
+                SemanticEventKind::EndpointSettled),
+            "jitter inside the entry band does not repeat completion");
+
+        update =
+            state.observe(profile, 0.9, -0.2, 0.01, 10);
+        check(
+            hasEvent(update, SemanticEventKind::Rearmed),
+            "leaving the wider rearm band rearms the endpoint");
+        update =
+            state.observe(profile, 1.0, 0.2, 0.01, 10);
+        check(
+            hasEvent(
+                update,
+                SemanticEventKind::EndpointEntered),
+            "rearmed endpoint can emit a later independent entry");
+
+        auto invalidSnapshot = state.snapshot();
+        MechanismSemanticState restoreTarget{};
+        check(
+            restoreTarget.restore(
+                profile,
+                invalidSnapshot,
+                11),
+            "semantic snapshots restore across a new lifecycle generation");
+        invalidSnapshot.direction =
+            static_cast<SemanticDirection>(99);
+        check(
+            !restoreTarget.restore(
+                profile,
+                invalidSnapshot,
+                11),
+            "semantic restore rejects malformed enum state");
+
+        update = state.invalidate(true);
+        check(
+            hasEvent(
+                update,
+                SemanticEventKind::NativeTakeover),
+            "native takeover explicitly invalidates semantic ownership");
+        check(
+            !state.initialized(),
+            "invalidated semantic state retains no hidden completion bit");
+
+        auto invalidProfile = profile;
+        invalidProfile.detents[1].q = 0.01;
+        check(
+            validateSemanticProfile(invalidProfile) ==
+                SemanticProfileStatus::OverlappingDetentBands,
+            "overlapping detent entry bands fail validation");
+        invalidProfile = profile;
+        invalidProfile.detents[0].rearmRadius = 1.01;
+        check(
+            validateSemanticProfile(invalidProfile) ==
+                SemanticProfileStatus::InvalidDetent,
+            "semantic bands cannot exceed the normalized coordinate domain");
+        invalidProfile = profile;
+        invalidProfile.minimumSettleSamples = 1;
+        check(
+            validateSemanticProfile(invalidProfile) ==
+                SemanticProfileStatus::InvalidThreshold,
+            "semantic settling always requires consecutive observations");
+        invalidProfile = profile;
+        invalidProfile.settleVelocity =
+            profile.motionExitVelocity + 0.001;
+        check(
+            validateSemanticProfile(invalidProfile) ==
+                SemanticProfileStatus::InvalidThreshold,
+            "settled state cannot be entered above the motion-stop band");
+    }
+
+    void testPersistenceStore()
+    {
+        PersistedStateStore store{};
+        PersistedMechanismState state{
+            .referenceFormId = 0x1234,
+            .definitionKey = 0x5678,
+            .q = 0.42
+        };
+        state.semantic.initialized = true;
+        state.semantic.previousQ = state.q;
+        check(
+            store.upsert(state) ==
+                PersistedStateStoreResult::Inserted,
+            "bounded persistence store inserts valid state");
+        state.q = 0.5;
+        state.semantic.previousQ = state.q;
+        check(
+            store.upsert(state) ==
+                PersistedStateStoreResult::Updated,
+            "persistence updates a stable reference/definition identity");
+        const auto* restored =
+            store.find(
+                state.referenceFormId,
+                state.definitionKey);
+        check(
+            restored && std::abs(restored->q - 0.5) <
+                1.0e-9,
+            "persistence lookup returns the latest coordinate");
+        check(
+            store.eraseReference(state.referenceFormId) == 1 &&
+                store.size() == 0,
+            "native reference activity can erase every saved mechanism part");
+
+        bool filledToCapacity = true;
+        for (std::size_t index = 0;
+             index <
+                 kMaximumPersistedMechanismStates;
+             ++index) {
+            state.referenceFormId =
+                static_cast<std::uint32_t>(index + 1);
+            filledToCapacity &=
+                store.upsert(state) ==
+                PersistedStateStoreResult::Inserted;
+        }
+        check(
+            filledToCapacity,
+            "bounded persistence accepts every in-range entry");
+        state.referenceFormId =
+            static_cast<std::uint32_t>(
+                kMaximumPersistedMechanismStates + 1);
+        check(
+            store.upsert(state) ==
+                PersistedStateStoreResult::
+                    CapacityExceeded,
+            "bounded persistence rejects entries beyond its fixed capacity");
     }
 }
 
@@ -361,7 +864,11 @@ int main()
     testRevoluteFit();
     testPrismaticFit();
     testCatalog();
+    testCompatibilityPolicy();
+    testCompatibilityPackParser();
     testStatePolicy();
+    testSemanticState();
+    testPersistenceStore();
 
     if (failures != 0) {
         std::cerr << failures << " mechanism foundation test(s) failed.\n";
