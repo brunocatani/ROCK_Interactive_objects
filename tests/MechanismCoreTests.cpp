@@ -8,17 +8,24 @@
 #include "mechanism/MotionAudioPolicy.h"
 #include "mechanism/NativeSemanticRequest.h"
 #include "mechanism/PersistedStateStore.h"
+#include "runtime/NativeCollisionResolver.h"
 
 #include <array>
 #include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
 #include <iostream>
 #include <limits>
+#include <memory>
 #include <string>
 #include <string_view>
 
 namespace
 {
     using namespace rock_interactive_objects::mechanism;
+    namespace native_physics =
+        rock_interactive_objects::native_physics;
 
     int failures = 0;
 
@@ -40,6 +47,23 @@ namespace
             std::isfinite(actual) &&
                 std::abs(actual - expected) <= tolerance,
             description);
+    }
+
+    template <std::size_t Size, class T>
+    void writeNativeField(
+        std::array<std::byte, Size>& storage,
+        const std::size_t offset,
+        const T& value)
+    {
+        check(
+            offset + sizeof(value) <= storage.size(),
+            "native collision test field fits its mock storage");
+        if (offset + sizeof(value) <= storage.size()) {
+            std::memcpy(
+                storage.data() + offset,
+                std::addressof(value),
+                sizeof(value));
+        }
     }
 
     [[nodiscard]] bool hasEvent(
@@ -1056,6 +1080,158 @@ namespace
                     CapacityExceeded,
             "bounded persistence rejects entries beyond its fixed capacity");
     }
+
+    void testNativeCollisionResolver()
+    {
+        alignas(std::uintptr_t)
+            std::array<std::byte, 0x30> collisionObject{};
+        alignas(std::uintptr_t)
+            std::array<std::byte, 0x28> physicsSystem{};
+        alignas(std::uintptr_t)
+            std::array<std::byte, 0x30> physicsInstance{};
+        std::array<std::uint32_t, 2> bodyIds{
+            0x1234u,
+            0x5678u
+        };
+        std::uint64_t sceneObjectStorage = 0;
+        std::uint64_t hknpWorldStorage = 0;
+
+        const auto collisionObjectAddress =
+            reinterpret_cast<std::uintptr_t>(
+                collisionObject.data());
+        const auto physicsSystemAddress =
+            reinterpret_cast<std::uintptr_t>(
+                physicsSystem.data());
+        const auto physicsInstanceAddress =
+            reinterpret_cast<std::uintptr_t>(
+                physicsInstance.data());
+        const auto sceneObjectAddress =
+            reinterpret_cast<std::uintptr_t>(
+                std::addressof(sceneObjectStorage));
+        const auto hknpWorldAddress =
+            reinterpret_cast<std::uintptr_t>(
+                std::addressof(hknpWorldStorage));
+        const auto bodyIdsAddress =
+            reinterpret_cast<std::uintptr_t>(
+                bodyIds.data());
+        constexpr std::uint32_t bodyIndex = 1;
+        constexpr std::int32_t bodyCount = 2;
+
+        writeNativeField(
+            collisionObject,
+            0x10,
+            sceneObjectAddress);
+        writeNativeField(
+            collisionObject,
+            0x20,
+            physicsSystemAddress);
+        writeNativeField(
+            collisionObject,
+            0x28,
+            bodyIndex);
+        writeNativeField(
+            physicsSystem,
+            0x18,
+            physicsInstanceAddress);
+        writeNativeField(
+            physicsInstance,
+            0x18,
+            hknpWorldAddress);
+        writeNativeField(
+            physicsInstance,
+            0x20,
+            bodyIdsAddress);
+        writeNativeField(
+            physicsInstance,
+            0x28,
+            bodyCount);
+
+        auto result =
+            native_physics::resolveCollisionBody(
+                collisionObjectAddress,
+                sceneObjectAddress,
+                hknpWorldAddress);
+        check(
+            result.resolved() &&
+                result.bodyId == bodyIds[bodyIndex] &&
+                result.stage ==
+                    native_physics::
+                        CollisionBodyResolveStage::BodyId,
+            "guarded native collision resolution reaches the exact indexed body");
+
+        result = native_physics::resolveCollisionBody(
+            collisionObjectAddress,
+            sceneObjectAddress + 8,
+            hknpWorldAddress);
+        check(
+            result.status ==
+                native_physics::
+                    CollisionBodyResolveStatus::
+                        SceneOwnerMismatch,
+            "native collision resolution rejects a wrapper owned by another scene node");
+
+        result = native_physics::resolveCollisionBody(
+            collisionObjectAddress,
+            sceneObjectAddress,
+            hknpWorldAddress + 8);
+        check(
+            result.status ==
+                native_physics::
+                    CollisionBodyResolveStatus::
+                        WorldMismatch,
+            "native collision resolution rejects a stale physics-world instance");
+
+        constexpr std::uint32_t invalidBodyIndex = 2;
+        writeNativeField(
+            collisionObject,
+            0x28,
+            invalidBodyIndex);
+        result = native_physics::resolveCollisionBody(
+            collisionObjectAddress,
+            sceneObjectAddress,
+            hknpWorldAddress);
+        check(
+            result.status ==
+                native_physics::
+                    CollisionBodyResolveStatus::
+                        BodyIndexOutOfRange,
+            "native collision resolution bounds the collision wrapper body index");
+        writeNativeField(
+            collisionObject,
+            0x28,
+            bodyIndex);
+
+        const auto savedBodyId = bodyIds[bodyIndex];
+        bodyIds[bodyIndex] =
+            native_physics::kInvalidBodyId;
+        result = native_physics::resolveCollisionBody(
+            collisionObjectAddress,
+            sceneObjectAddress,
+            hknpWorldAddress);
+        check(
+            result.status ==
+                native_physics::
+                    CollisionBodyResolveStatus::
+                        InvalidBodyId,
+            "native collision resolution rejects the Havok invalid-body sentinel");
+        bodyIds[bodyIndex] = savedBodyId;
+
+        constexpr std::uintptr_t unreadablePhysicsSystem = 1;
+        writeNativeField(
+            collisionObject,
+            0x20,
+            unreadablePhysicsSystem);
+        result = native_physics::resolveCollisionBody(
+            collisionObjectAddress,
+            sceneObjectAddress,
+            hknpWorldAddress);
+        check(
+            result.status ==
+                native_physics::
+                    CollisionBodyResolveStatus::
+                        MissingPhysicsSystem,
+            "native collision resolution fails closed on an implausible physics-system pointer");
+    }
 }
 
 int main()
@@ -1071,6 +1247,7 @@ int main()
     testMotionAudioPolicy();
     testNativeSemanticRequest();
     testPersistenceStore();
+    testNativeCollisionResolver();
 
     if (failures != 0) {
         std::cerr << failures << " mechanism foundation test(s) failed.\n";

@@ -9,6 +9,7 @@
 #include "mechanism/NativeSemanticRequest.h"
 #include "mechanism/PersistedStateStore.h"
 #include "runtime/MotionAudioRuntime.h"
+#include "runtime/NativeCollisionResolver.h"
 
 #include "RE/Fallout.h"
 
@@ -55,7 +56,7 @@ namespace rock_interactive_objects
         static constexpr std::size_t
             kMaximumPendingNativeRequests = 64;
         static constexpr std::uint32_t kInvalidBodyId =
-            0x7FFF'FFFFu;
+            native_physics::kInvalidBodyId;
         static constexpr std::uint64_t kTouchScopeToken =
             0x524F'494F'424A'5631ull;
 
@@ -112,7 +113,7 @@ namespace rock_interactive_objects
         {
             RE::NiPointer<RE::TESObjectREFR> reference{};
             RE::NiAVObject* movingNode{ nullptr };
-            RE::bhkNPCollisionObject* collisionObject{
+            RE::NiCollisionObject* collisionObject{
                 nullptr
             };
             std::uint32_t bodyId{ kInvalidBodyId };
@@ -129,6 +130,18 @@ namespace rock_interactive_objects
             std::size_t missingHandleCount{ 0 };
             std::size_t missingNodeCount{ 0 };
             std::size_t missingCollisionCount{ 0 };
+            std::size_t collisionObjectProbeCount{ 0 };
+            native_physics::CollisionBodyResolveStage
+                deepestCollisionStage{
+                    native_physics::
+                        CollisionBodyResolveStage::None
+                };
+            native_physics::CollisionBodyResolveStatus
+                deepestCollisionStatus{
+                    native_physics::
+                        CollisionBodyResolveStatus::
+                            MissingCollisionObject
+                };
             std::size_t trackedCount{ 0 };
 
             [[nodiscard]] bool operator==(
@@ -242,6 +255,12 @@ namespace rock_interactive_objects
         std::uint64_t _callbackFrameCounter{ 0 };
         std::uint64_t _lastPublishFailureLogFrame{ 0 };
         std::uintptr_t _lastCellIdentity{ 0 };
+        /*
+         * Non-owning identity from the admitted ROCK owner frame. It is
+         * refreshed before every live collision resolution and cleared with
+         * tracked state; no engine pointer is dereferenced after the callback.
+         */
+        std::uintptr_t _currentHknpWorldIdentity{ 0 };
         std::uint32_t _lastWorldGeneration{ 0 };
         std::uint32_t _lastSkeletonGeneration{ 0 };
         std::uint32_t _lastProviderGeneration{ 0 };

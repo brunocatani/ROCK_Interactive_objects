@@ -2,10 +2,9 @@
 
 #include "mechanism/CuratedCatalog.h"
 #include "runtime/CompatibilityLoader.h"
+#include "runtime/NativeCollisionResolver.h"
 #include "support/Logger.h"
 
-#include "RE/Bethesda/bhkCharacterController.h"
-#include "RE/Bethesda/bhkPhysicsSystem.h"
 #include "RE/Bethesda/BSExtraData.h"
 #include "RE/NetImmerse/NiUpdateData.h"
 
@@ -511,37 +510,48 @@ namespace rock_interactive_objects
             return true;
         }
 
-        [[nodiscard]] bool bodyIdForCollisionObject(
-            RE::bhkNPCollisionObject* collisionObject,
-            std::uint32_t& outBodyId) noexcept
+        struct CollisionSearchDiagnostic
         {
-            outBodyId = 0x7FFF'FFFFu;
-            if (!collisionObject ||
-                !collisionObject->spSystem ||
-                collisionObject->systemBodyIdx >
-                    static_cast<std::uint32_t>(
-                        (std::numeric_limits<std::int32_t>::max)())) {
-                return false;
+            native_physics::CollisionBodyResolveStatus status{
+                native_physics::
+                    CollisionBodyResolveStatus::
+                        MissingCollisionObject
+            };
+            native_physics::CollisionBodyResolveStage stage{
+                native_physics::
+                    CollisionBodyResolveStage::None
+            };
+            std::size_t visitedNodes{ 0 };
+            std::size_t collisionObjectCount{ 0 };
+        };
+
+        void recordCollisionResult(
+            CollisionSearchDiagnostic& diagnostic,
+            const native_physics::
+                CollisionBodyResolveResult& result) noexcept
+        {
+            if (static_cast<std::uint8_t>(result.stage) >=
+                static_cast<std::uint8_t>(
+                    diagnostic.stage)) {
+                diagnostic.stage = result.stage;
+                diagnostic.status = result.status;
             }
-            RE::hknpBodyId bodyId{};
-            collisionObject->spSystem->GetBodyId(
-                &bodyId,
-                static_cast<std::int32_t>(
-                    collisionObject->systemBodyIdx));
-            if (bodyId.value == 0x7FFF'FFFFu) {
-                return false;
-            }
-            outBodyId = bodyId.value;
-            return true;
         }
 
-        [[nodiscard]] RE::bhkNPCollisionObject*
+        [[nodiscard]] RE::NiCollisionObject*
         findMovingCollisionObject(
             RE::NiAVObject* movingNode,
-            std::uint32_t& outBodyId) noexcept
+            const std::uintptr_t expectedHknpWorld,
+            std::uint32_t& outBodyId,
+            CollisionSearchDiagnostic* outDiagnostic =
+                nullptr) noexcept
         {
-            outBodyId = 0x7FFF'FFFFu;
+            outBodyId = native_physics::kInvalidBodyId;
+            CollisionSearchDiagnostic diagnostic{};
             if (!movingNode) {
+                if (outDiagnostic) {
+                    *outDiagnostic = diagnostic;
+                }
                 return nullptr;
             }
 
@@ -553,19 +563,34 @@ namespace rock_interactive_objects
             std::size_t cursor = 0;
             while (cursor < pendingCount) {
                 auto* object = pending[cursor++];
+                ++diagnostic.visitedNodes;
                 if (!object) {
                     continue;
                 }
                 auto* collisionObject =
-                    object->collisionObject ?
-                    object->collisionObject->
-                        IsbhkNPCollisionObject() :
-                    nullptr;
-                if (collisionObject &&
-                    bodyIdForCollisionObject(
-                        collisionObject,
-                        outBodyId)) {
-                    return collisionObject;
+                    object->collisionObject.get();
+                if (collisionObject) {
+                    ++diagnostic.collisionObjectCount;
+                    const auto result =
+                        native_physics::
+                            resolveCollisionBody(
+                                reinterpret_cast<
+                                    std::uintptr_t>(
+                                        collisionObject),
+                                reinterpret_cast<
+                                    std::uintptr_t>(
+                                        object),
+                                expectedHknpWorld);
+                    recordCollisionResult(
+                        diagnostic,
+                        result);
+                    if (result.resolved()) {
+                        outBodyId = result.bodyId;
+                        if (outDiagnostic) {
+                            *outDiagnostic = diagnostic;
+                        }
+                        return collisionObject;
+                    }
                 }
 
                 auto* node = object->IsNode();
@@ -582,6 +607,9 @@ namespace rock_interactive_objects
                             child.get();
                     }
                 }
+            }
+            if (outDiagnostic) {
+                *outDiagnostic = diagnostic;
             }
             return nullptr;
         }
@@ -988,7 +1016,9 @@ namespace rock_interactive_objects
              */
             clearPublishedTargets();
             clearTrackedState();
-        } else {
+        }
+        _currentHknpWorldIdentity = snapshot.hknpWorld;
+        if (!generationsChanged) {
             consumeProviderStates(snapshot);
         }
 
@@ -1162,6 +1192,7 @@ namespace rock_interactive_objects
         _tracked = {};
         _trackedCount = 0;
         _lastCellIdentity = 0;
+        _currentHknpWorldIdentity = 0;
         _lastWorldGeneration = 0;
         _lastSkeletonGeneration = 0;
         _lastProviderGeneration = 0;
@@ -1186,7 +1217,8 @@ namespace rock_interactive_objects
             "Mechanism scan cell=0x{:08X}: references={} "
             "relevantModels={} curatedModels={} tracked={} "
             "rejected(policy={}, no3D={}, noHandle={}, noNode={}, "
-            "noCollision={}).",
+            "noCollision={}) collisionProbe(objects={}, "
+            "status='{}', deepest='{}').",
             summary.cellFormId,
             summary.referenceCount,
             summary.relevantModelCount,
@@ -1196,12 +1228,18 @@ namespace rock_interactive_objects
             summary.missing3DCount,
             summary.missingHandleCount,
             summary.missingNodeCount,
-            summary.missingCollisionCount);
+            summary.missingCollisionCount,
+            summary.collisionObjectProbeCount,
+            native_physics::toString(
+                summary.deepestCollisionStatus),
+            native_physics::toString(
+                summary.deepestCollisionStage));
         return true;
     }
 
     void InteractiveObjectRuntime::rebuildCurrentCellMechanisms(
-        const rock::provider::RockProviderFrameSnapshot&)
+        const rock::provider::RockProviderFrameSnapshot&
+            snapshot)
         noexcept
     {
         auto* player = RE::PlayerCharacter::GetSingleton();
@@ -1391,10 +1429,43 @@ namespace rock_interactive_objects
                         reference->GetFormID(),
                         definition.movingNode);
                 }
+                CollisionSearchDiagnostic
+                    collisionDiagnostic{};
                 auto* collisionObject =
                     findMovingCollisionObject(
                         movingNode,
+                        snapshot.hknpWorld,
+                        bodyId,
+                        std::addressof(
+                            collisionDiagnostic));
+                scan.collisionObjectProbeCount +=
+                    collisionDiagnostic.
+                        collisionObjectCount;
+                if (static_cast<std::uint8_t>(
+                        collisionDiagnostic.stage) >=
+                    static_cast<std::uint8_t>(
+                        scan.deepestCollisionStage)) {
+                    scan.deepestCollisionStage =
+                        collisionDiagnostic.stage;
+                    scan.deepestCollisionStatus =
+                        collisionDiagnostic.status;
+                }
+                if (traceInitialScan) {
+                    logger::info(
+                        "Mechanism probe form=0x{:08X} "
+                        "stage=collision-result status='{}' "
+                        "deepest='{}' nodes={} objects={} "
+                        "body=0x{:08X}.",
+                        reference->GetFormID(),
+                        native_physics::toString(
+                            collisionDiagnostic.status),
+                        native_physics::toString(
+                            collisionDiagnostic.stage),
+                        collisionDiagnostic.visitedNodes,
+                        collisionDiagnostic.
+                            collisionObjectCount,
                         bodyId);
+                }
                 if (!collisionObject ||
                     bodyId == kInvalidBodyId) {
                     ++scan.missingCollisionCount;
@@ -2913,6 +2984,7 @@ namespace rock_interactive_objects
         out.collisionObject =
             findMovingCollisionObject(
                 out.movingNode,
+                _currentHknpWorldIdentity,
                 out.bodyId);
         if (!out.collisionObject ||
             out.bodyId == kInvalidBodyId ||

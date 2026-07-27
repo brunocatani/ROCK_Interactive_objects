@@ -101,6 +101,27 @@ target_compile_options(ROCKInteractiveObjectsCore PRIVATE
   /W4
 )
 
+add_library(ROCKInteractiveObjectsRuntimeSupport STATIC
+  "${SOURCE_DIR}/runtime/NativeCollisionResolver.cpp"
+  "${SOURCE_DIR}/runtime/NativeCollisionResolver.h"
+)
+target_compile_features(ROCKInteractiveObjectsRuntimeSupport PUBLIC cxx_std_23)
+target_compile_definitions(ROCKInteractiveObjectsRuntimeSupport PRIVATE
+  WIN32_LEAN_AND_MEAN
+  NOMINMAX
+)
+target_include_directories(ROCKInteractiveObjectsRuntimeSupport PUBLIC
+  "${SOURCE_DIR}"
+)
+target_compile_options(ROCKInteractiveObjectsRuntimeSupport PRIVATE
+  /sdl
+  /utf-8
+  /permissive-
+  /Zc:__cplusplus
+  /Zc:preprocessor
+  /W4
+)
+
 add_library(${PROJECT_NAME} SHARED
   "${SOURCE_DIR}/api/RockApiClient.cpp"
   "${SOURCE_DIR}/api/RockApiClient.h"
@@ -139,6 +160,7 @@ target_include_directories(${PROJECT_NAME} PRIVATE
 find_package(spdlog CONFIG REQUIRED)
 target_link_libraries(${PROJECT_NAME} PRIVATE
   ROCKInteractiveObjectsCore
+  ROCKInteractiveObjectsRuntimeSupport
   CommonLibF4::CommonLibF4
   spdlog::spdlog
   shell32.lib
@@ -185,7 +207,10 @@ if(BUILD_ROCK_INTERACTIVE_OBJECTS_TESTS)
   enable_testing()
   add_executable(ROCKInteractiveObjectsCoreTests "${ROOT_DIR}/tests/MechanismCoreTests.cpp")
   target_compile_features(ROCKInteractiveObjectsCoreTests PRIVATE cxx_std_23)
-  target_link_libraries(ROCKInteractiveObjectsCoreTests PRIVATE ROCKInteractiveObjectsCore)
+  target_link_libraries(ROCKInteractiveObjectsCoreTests PRIVATE
+    ROCKInteractiveObjectsCore
+    ROCKInteractiveObjectsRuntimeSupport
+  )
   target_compile_options(ROCKInteractiveObjectsCoreTests PRIVATE
     /sdl
     /utf-8

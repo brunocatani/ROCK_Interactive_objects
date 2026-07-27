@@ -34,6 +34,7 @@ $exportsPath = Join-Path $Root "src\exports.def"
 $catalogPath = Join-Path $Root "src\mechanism\CuratedCatalog.cpp"
 $apiClientPath = Join-Path $Root "src\api\RockApiClient.cpp"
 $runtimePath = Join-Path $Root "src\runtime\InteractiveObjectRuntime.cpp"
+$nativeCollisionResolverPath = Join-Path $Root "src\runtime\NativeCollisionResolver.cpp"
 $motionAudioRuntimePath = Join-Path $Root "src\runtime\MotionAudioRuntime.cpp"
 $nativeHookPath = Join-Path $Root "src\runtime\NativeOpenCloseHook.cpp"
 $nativeSemanticRequestPath = Join-Path $Root "src\mechanism\NativeSemanticRequest.cpp"
@@ -52,6 +53,7 @@ $exports = Get-Content -LiteralPath $exportsPath -Raw
 $catalog = Get-Content -LiteralPath $catalogPath -Raw
 $apiClient = Get-Content -LiteralPath $apiClientPath -Raw
 $runtime = Get-Content -LiteralPath $runtimePath -Raw
+$nativeCollisionResolver = Get-Content -LiteralPath $nativeCollisionResolverPath -Raw
 $motionAudioRuntime = Get-Content -LiteralPath $motionAudioRuntimePath -Raw
 $nativeHook = Get-Content -LiteralPath $nativeHookPath -Raw
 $nativeSemanticRequest = Get-Content -LiteralPath $nativeSemanticRequestPath -Raw
@@ -161,7 +163,14 @@ Assert-Contains $runtime '(?s)clearTrackedState\(\).+?stopAllMotionAudio' "Track
 Assert-Contains $runtime '(?s)prepareNativeTakeover\(.+?stopMotionAudio' "Every native takeover must release motion-audio ownership."
 Assert-Contains $runtime 'GetTESModel\(\)' "Curated mechanisms must be matched from the live reference model."
 Assert-Contains $runtime 'GetObjectByName\(' "Curated mechanisms must resolve their verified moving node."
-Assert-Contains $runtime 'spSystem->GetBodyId' "Published targets must name the exact collision body under the moving node."
+Assert-Contains $runtime 'native_physics::\s*resolveCollisionBody' "Published targets must resolve the exact collision body through the guarded FO4VR-native boundary."
+Assert-NotContains $runtime 'IsbhkNPCollisionObject|spSystem->GetBodyId' "Scene scans must not dispatch virtually or call through unchecked collision-wrapper fields."
+Assert-Contains $nativeCollisionResolver 'kCollisionObjectSceneObjectOffset\s*=\s*0x10' "The guarded resolver must validate collision-wrapper ownership."
+Assert-Contains $nativeCollisionResolver 'kCollisionObjectPhysicsSystemOffset\s*=\s*0x20' "The guarded resolver must retain the verified FO4VR physics-system offset."
+Assert-Contains $nativeCollisionResolver 'kCollisionObjectBodyIndexOffset\s*=\s*0x28' "The guarded resolver must retain the verified FO4VR body-index offset."
+Assert-Contains $nativeCollisionResolver '__try' "Native collision field reads must fail closed across access violations."
+Assert-Contains $nativeCollisionResolver 'instanceWorld\s*!=\s*expectedHknpWorld' "Collision bodies must belong to the admitted ROCK frame's current hknpWorld."
+Assert-Contains $runtime 'stage=collision-result' "Initial mechanism discovery must report the deepest collision-resolution stage."
 Assert-Contains $runtime 'collisionObjectIdentity' "Tracked mechanisms must invalidate when rebuilt 3D reuses a body ID with a different collision object."
 Assert-Contains $runtime 'lock->flags\s*&\s*kReferenceLockFlagLocked' "Locked references must remain native and physically immovable."
 Assert-Contains $runtime 'GetByType<RE::ExtraTeleport>' "Load doors must never enter curated physical authority."
@@ -182,5 +191,6 @@ Assert-Contains $serialization 'kMaximumPersistedMechanismStates' "Serialized st
 
 Assert-Contains $cmake 'BUILD_ROCK_INTERACTIVE_OBJECTS_TESTS' "The focused test preset must remain wired into CMake."
 Assert-Contains $cmake 'POST_BUILD_COPY_PLUGIN' "The required auto-deploying build path must remain wired into CMake."
+Assert-Contains $cmake 'ROCKInteractiveObjectsRuntimeSupport' "The guarded native collision resolver must be shared by production and focused tests."
 
 Write-Host "All ROCK Interactive Objects source regressions passed."
