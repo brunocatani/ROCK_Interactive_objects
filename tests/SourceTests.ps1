@@ -35,6 +35,7 @@ $catalogPath = Join-Path $Root "src\mechanism\CuratedCatalog.cpp"
 $apiClientPath = Join-Path $Root "src\api\RockApiClient.cpp"
 $runtimePath = Join-Path $Root "src\runtime\InteractiveObjectRuntime.cpp"
 $nativeCollisionResolverPath = Join-Path $Root "src\runtime\NativeCollisionResolver.cpp"
+$nativeRuntimeGuardPath = Join-Path $Root "src\runtime\NativeRuntimeGuard.cpp"
 $motionAudioRuntimePath = Join-Path $Root "src\runtime\MotionAudioRuntime.cpp"
 $nativeHookPath = Join-Path $Root "src\runtime\NativeOpenCloseHook.cpp"
 $nativeSemanticRequestPath = Join-Path $Root "src\mechanism\NativeSemanticRequest.cpp"
@@ -54,6 +55,7 @@ $catalog = Get-Content -LiteralPath $catalogPath -Raw
 $apiClient = Get-Content -LiteralPath $apiClientPath -Raw
 $runtime = Get-Content -LiteralPath $runtimePath -Raw
 $nativeCollisionResolver = Get-Content -LiteralPath $nativeCollisionResolverPath -Raw
+$nativeRuntimeGuard = Get-Content -LiteralPath $nativeRuntimeGuardPath -Raw
 $motionAudioRuntime = Get-Content -LiteralPath $motionAudioRuntimePath -Raw
 $nativeHook = Get-Content -LiteralPath $nativeHookPath -Raw
 $nativeSemanticRequest = Get-Content -LiteralPath $nativeSemanticRequestPath -Raw
@@ -168,7 +170,13 @@ Assert-NotContains $runtime 'IsbhkNPCollisionObject|spSystem->GetBodyId' "Scene 
 Assert-Contains $nativeCollisionResolver 'kCollisionObjectSceneObjectOffset\s*=\s*0x10' "The guarded resolver must validate collision-wrapper ownership."
 Assert-Contains $nativeCollisionResolver 'kCollisionObjectPhysicsSystemOffset\s*=\s*0x20' "The guarded resolver must retain the verified FO4VR physics-system offset."
 Assert-Contains $nativeCollisionResolver 'kCollisionObjectBodyIndexOffset\s*=\s*0x28' "The guarded resolver must retain the verified FO4VR body-index offset."
-Assert-Contains $nativeCollisionResolver '__try' "Native collision field reads must fail closed across access violations."
+Assert-Contains $nativeCollisionResolver 'native_runtime::guardedCopy' "Native collision field reads must use the shared fail-closed memory boundary."
+Assert-Contains $nativeRuntimeGuard '__try' "Native pointer reads and scene operations must fail closed across hardware exceptions."
+Assert-Contains $nativeRuntimeGuard 'VirtualQuery' "Virtual scene dispatch must require an executable memory target."
+Assert-Contains $runtime '(?s)readSceneObjectSnapshot.+?inspectVirtualDispatch.+?object->IsNode\(\)' "Scene traversal must validate IsNode dispatch before invoking it."
+Assert-Contains $runtime '(?s)guardedInvoke\(\s*readSceneObjectSnapshot' "Every scene-object traversal step must remain inside the hardware-fault boundary."
+Assert-Contains $runtime 'sceneReadFailureCount' "Scene traversal failures must be counted without unregistering ROCK's owner callback."
+Assert-Contains $runtime 'sceneRead\(failures=' "Initial and bounded scan diagnostics must expose scene-read failures."
 Assert-Contains $nativeCollisionResolver 'instanceWorld\s*!=\s*expectedHknpWorld' "Collision bodies must belong to the admitted ROCK frame's current hknpWorld."
 Assert-Contains $runtime 'stage=collision-result' "Initial mechanism discovery must report the deepest collision-resolution stage."
 Assert-Contains $runtime 'collisionObjectIdentity' "Tracked mechanisms must invalidate when rebuilt 3D reuses a body ID with a different collision object."
@@ -192,5 +200,6 @@ Assert-Contains $serialization 'kMaximumPersistedMechanismStates' "Serialized st
 Assert-Contains $cmake 'BUILD_ROCK_INTERACTIVE_OBJECTS_TESTS' "The focused test preset must remain wired into CMake."
 Assert-Contains $cmake 'POST_BUILD_COPY_PLUGIN' "The required auto-deploying build path must remain wired into CMake."
 Assert-Contains $cmake 'ROCKInteractiveObjectsRuntimeSupport' "The guarded native collision resolver must be shared by production and focused tests."
+Assert-Contains $cmake 'NativeRuntimeGuard\.cpp' "The shared native scene guard must be built into production and focused tests."
 
 Write-Host "All ROCK Interactive Objects source regressions passed."

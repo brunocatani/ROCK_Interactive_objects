@@ -1,11 +1,9 @@
 #include "runtime/NativeCollisionResolver.h"
+#include "runtime/NativeRuntimeGuard.h"
 
 #include <cstddef>
 #include <cstdint>
-#include <cstring>
 #include <limits>
-
-#include <windows.h>
 
 namespace rock_interactive_objects::native_physics
 {
@@ -65,29 +63,6 @@ namespace rock_interactive_objects::native_physics
             return plausibleAddress(out);
         }
 
-        [[nodiscard]] bool guardedCopyFromMemory(
-            const void* source,
-            void* target,
-            const std::size_t byteCount) noexcept
-        {
-            if (!source || !target || byteCount == 0) {
-                return false;
-            }
-#if defined(_MSC_VER)
-            __try {
-                std::memcpy(target, source, byteCount);
-                return true;
-            } __except (EXCEPTION_EXECUTE_HANDLER) {
-                return false;
-            }
-#else
-            static_cast<void>(source);
-            static_cast<void>(target);
-            static_cast<void>(byteCount);
-            return false;
-#endif
-        }
-
         template <class T>
         [[nodiscard]] bool guardedReadField(
             const std::uintptr_t base,
@@ -98,7 +73,7 @@ namespace rock_interactive_objects::native_physics
             if (!fieldAddress(base, offset, address)) {
                 return false;
             }
-            return guardedCopyFromMemory(
+            return native_runtime::guardedCopy(
                 reinterpret_cast<const void*>(address),
                 &out,
                 sizeof(out));

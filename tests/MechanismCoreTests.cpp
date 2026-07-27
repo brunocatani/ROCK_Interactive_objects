@@ -9,6 +9,7 @@
 #include "mechanism/NativeSemanticRequest.h"
 #include "mechanism/PersistedStateStore.h"
 #include "runtime/NativeCollisionResolver.h"
+#include "runtime/NativeRuntimeGuard.h"
 
 #include <array>
 #include <cmath>
@@ -26,6 +27,8 @@ namespace
     using namespace rock_interactive_objects::mechanism;
     namespace native_physics =
         rock_interactive_objects::native_physics;
+    namespace native_runtime =
+        rock_interactive_objects::native_runtime;
 
     int failures = 0;
 
@@ -64,6 +67,28 @@ namespace
                 std::addressof(value),
                 sizeof(value));
         }
+    }
+
+    struct GuardedOperationFixture
+    {
+        std::uint32_t value{ 0 };
+    };
+
+    void completeGuardedOperation(void* context) noexcept
+    {
+        auto* fixture =
+            static_cast<GuardedOperationFixture*>(context);
+        if (fixture) {
+            fixture->value = 0x1234u;
+        }
+    }
+
+    void faultGuardedOperation(void*) noexcept
+    {
+        auto* unreadable =
+            reinterpret_cast<volatile std::uint8_t*>(
+                static_cast<std::uintptr_t>(1));
+        *unreadable = 0;
     }
 
     [[nodiscard]] bool hasEvent(
@@ -1081,6 +1106,95 @@ namespace
             "bounded persistence rejects entries beyond its fixed capacity");
     }
 
+    void testNativeRuntimeGuard()
+    {
+        GuardedOperationFixture fixture{};
+        auto guarded =
+            native_runtime::guardedInvoke(
+                completeGuardedOperation,
+                std::addressof(fixture));
+        check(
+            guarded.completed &&
+                guarded.exceptionCode == 0 &&
+                guarded.exceptionAddress == 0 &&
+                fixture.value == 0x1234u,
+            "native runtime guard completes a healthy scene operation");
+
+        guarded = native_runtime::guardedInvoke(
+            faultGuardedOperation,
+            nullptr);
+        check(
+            !guarded.completed &&
+                guarded.exceptionCode == 0xC0000005u &&
+                guarded.exceptionAddress != 0,
+            "native runtime guard contains and diagnoses an access violation");
+
+        std::array<std::uintptr_t, 5> virtualTable{};
+        alignas(std::uintptr_t)
+            std::array<std::byte, sizeof(std::uintptr_t)>
+                object{};
+        const auto virtualTableAddress =
+            reinterpret_cast<std::uintptr_t>(
+                virtualTable.data());
+        virtualTable[4] =
+            reinterpret_cast<std::uintptr_t>(
+                completeGuardedOperation);
+        writeNativeField(
+            object,
+            0,
+            virtualTableAddress);
+        const auto objectAddress =
+            reinterpret_cast<std::uintptr_t>(
+                object.data());
+
+        auto inspection =
+            native_runtime::inspectVirtualDispatch(
+                objectAddress,
+                4);
+        check(
+            inspection.ready() &&
+                inspection.virtualTable ==
+                    virtualTableAddress &&
+                inspection.function == virtualTable[4],
+            "native runtime guard accepts an executable virtual target");
+
+        virtualTable[4] = objectAddress;
+        inspection =
+            native_runtime::inspectVirtualDispatch(
+                objectAddress,
+                4);
+        check(
+            inspection.status ==
+                native_runtime::VirtualDispatchStatus::
+                    NonExecutableFunction,
+            "native runtime guard rejects a readable non-executable virtual target");
+
+        constexpr std::uintptr_t
+            missingVirtualTable = 1;
+        writeNativeField(
+            object,
+            0,
+            missingVirtualTable);
+        inspection =
+            native_runtime::inspectVirtualDispatch(
+                objectAddress,
+                4);
+        check(
+            inspection.status ==
+                native_runtime::VirtualDispatchStatus::
+                    MissingVirtualTable,
+            "native runtime guard rejects an implausible virtual table");
+
+        std::uintptr_t copiedValue = 0;
+        check(
+            !native_runtime::guardedCopy(
+                reinterpret_cast<const void*>(
+                    static_cast<std::uintptr_t>(1)),
+                std::addressof(copiedValue),
+                sizeof(copiedValue)),
+            "native runtime guard fails closed on an unreadable raw pointer");
+    }
+
     void testNativeCollisionResolver()
     {
         alignas(std::uintptr_t)
@@ -1247,6 +1361,7 @@ int main()
     testMotionAudioPolicy();
     testNativeSemanticRequest();
     testPersistenceStore();
+    testNativeRuntimeGuard();
     testNativeCollisionResolver();
 
     if (failures != 0) {

@@ -3,6 +3,7 @@
 #include "mechanism/CuratedCatalog.h"
 #include "runtime/CompatibilityLoader.h"
 #include "runtime/NativeCollisionResolver.h"
+#include "runtime/NativeRuntimeGuard.h"
 #include "support/Logger.h"
 
 #include "RE/Bethesda/BSExtraData.h"
@@ -31,6 +32,7 @@ namespace rock_interactive_objects
         constexpr double kNativeStableTranslation = 0.002;
         constexpr double kNativeStableRotationRadians = 0.002;
         constexpr std::size_t kMaximumCollisionSearchNodes = 64;
+        constexpr std::size_t kNiObjectIsNodeVtableSlot = 4;
         constexpr std::uint8_t kReferenceLockFlagLocked = 1u << 0;
         constexpr std::uintptr_t
             kTesActivateEventSourceGetterRva = 0x0042'A390;
@@ -510,6 +512,86 @@ namespace rock_interactive_objects
             return true;
         }
 
+        struct SceneObjectReadContext
+        {
+            RE::NiAVObject* object{ nullptr };
+            RE::NiAVObject** children{ nullptr };
+            std::size_t childCapacity{ 0 };
+            std::size_t childCount{ 0 };
+            RE::NiCollisionObject* collisionObject{
+                nullptr
+            };
+            bool collisionObjectRead{ false };
+            native_runtime::SceneReadStage stage{
+                native_runtime::SceneReadStage::None
+            };
+            native_runtime::VirtualDispatchInspection
+                dispatch{};
+        };
+
+        void readSceneObjectSnapshot(
+            void* opaqueContext) noexcept
+        {
+            auto* context =
+                static_cast<SceneObjectReadContext*>(
+                    opaqueContext);
+            if (!context || !context->object) {
+                return;
+            }
+
+            context->stage =
+                native_runtime::SceneReadStage::
+                    CollisionObject;
+            context->collisionObject =
+                context->object->collisionObject.get();
+            context->collisionObjectRead = true;
+
+            /*
+             * The 2026-07-26 runtime witness faulted on the generated
+             * call [object-vtable+0x20] for NiObject::IsNode. Validate slot 4
+             * before typed dispatch, then retain the SEH boundary for a
+             * lifetime race between inspection and use.
+             */
+            context->stage =
+                native_runtime::SceneReadStage::
+                    VirtualDispatch;
+            context->dispatch =
+                native_runtime::inspectVirtualDispatch(
+                    reinterpret_cast<std::uintptr_t>(
+                        context->object),
+                    kNiObjectIsNodeVtableSlot);
+            if (!context->dispatch.ready()) {
+                return;
+            }
+
+            context->stage =
+                native_runtime::SceneReadStage::NodeType;
+            auto* node = context->object->IsNode();
+            if (!node || !context->children ||
+                context->childCapacity == 0) {
+                context->stage =
+                    native_runtime::SceneReadStage::Complete;
+                return;
+            }
+
+            context->stage =
+                native_runtime::SceneReadStage::ChildArray;
+            for (const auto& child :
+                 node->GetRuntimeData().children) {
+                if (context->childCount >=
+                    context->childCapacity) {
+                    break;
+                }
+                if (child) {
+                    context->children[
+                        context->childCount++] =
+                            child.get();
+                }
+            }
+            context->stage =
+                native_runtime::SceneReadStage::Complete;
+        }
+
         struct CollisionSearchDiagnostic
         {
             native_physics::CollisionBodyResolveStatus status{
@@ -523,6 +605,21 @@ namespace rock_interactive_objects
             };
             std::size_t visitedNodes{ 0 };
             std::size_t collisionObjectCount{ 0 };
+            std::size_t sceneReadFailureCount{ 0 };
+            native_runtime::SceneReadStage
+                lastSceneReadStage{
+                    native_runtime::SceneReadStage::None
+            };
+            native_runtime::VirtualDispatchStatus
+                lastVirtualDispatchStatus{
+                    native_runtime::VirtualDispatchStatus::
+                        NotInspected
+                };
+            std::uint32_t lastExceptionCode{ 0 };
+            std::uintptr_t lastExceptionAddress{ 0 };
+            std::uintptr_t lastObjectIdentity{ 0 };
+            std::uintptr_t lastVirtualTable{ 0 };
+            std::uintptr_t lastVirtualFunction{ 0 };
         };
 
         void recordCollisionResult(
@@ -536,6 +633,29 @@ namespace rock_interactive_objects
                 diagnostic.stage = result.stage;
                 diagnostic.status = result.status;
             }
+        }
+
+        void recordSceneReadFailure(
+            CollisionSearchDiagnostic& diagnostic,
+            const SceneObjectReadContext& context,
+            const native_runtime::GuardedOperationResult&
+                result) noexcept
+        {
+            ++diagnostic.sceneReadFailureCount;
+            diagnostic.lastSceneReadStage = context.stage;
+            diagnostic.lastVirtualDispatchStatus =
+                context.dispatch.status;
+            diagnostic.lastExceptionCode =
+                result.exceptionCode;
+            diagnostic.lastExceptionAddress =
+                result.exceptionAddress;
+            diagnostic.lastObjectIdentity =
+                reinterpret_cast<std::uintptr_t>(
+                    context.object);
+            diagnostic.lastVirtualTable =
+                context.dispatch.virtualTable;
+            diagnostic.lastVirtualFunction =
+                context.dispatch.function;
         }
 
         [[nodiscard]] RE::NiCollisionObject*
@@ -567,8 +687,32 @@ namespace rock_interactive_objects
                 if (!object) {
                     continue;
                 }
+
+                SceneObjectReadContext sceneRead{
+                    .object = object,
+                    .children =
+                        pending.data() + pendingCount,
+                    .childCapacity =
+                        pending.size() - pendingCount
+                };
+                const auto guardedRead =
+                    native_runtime::guardedInvoke(
+                        readSceneObjectSnapshot,
+                        std::addressof(sceneRead));
+                const bool sceneReadFailed =
+                    !guardedRead.completed ||
+                    !sceneRead.dispatch.ready();
+                if (sceneReadFailed) {
+                    recordSceneReadFailure(
+                        diagnostic,
+                        sceneRead,
+                        guardedRead);
+                }
+
                 auto* collisionObject =
-                    object->collisionObject.get();
+                    sceneRead.collisionObjectRead ?
+                        sceneRead.collisionObject :
+                        nullptr;
                 if (collisionObject) {
                     ++diagnostic.collisionObjectCount;
                     const auto result =
@@ -593,20 +737,10 @@ namespace rock_interactive_objects
                     }
                 }
 
-                auto* node = object->IsNode();
-                if (!node) {
+                if (sceneReadFailed) {
                     continue;
                 }
-                for (const auto& child :
-                     node->GetRuntimeData().children) {
-                    if (pendingCount >= pending.size()) {
-                        break;
-                    }
-                    if (child) {
-                        pending[pendingCount++] =
-                            child.get();
-                    }
-                }
+                pendingCount += sceneRead.childCount;
             }
             if (outDiagnostic) {
                 *outDiagnostic = diagnostic;
@@ -1218,7 +1352,10 @@ namespace rock_interactive_objects
             "relevantModels={} curatedModels={} tracked={} "
             "rejected(policy={}, no3D={}, noHandle={}, noNode={}, "
             "noCollision={}) collisionProbe(objects={}, "
-            "status='{}', deepest='{}').",
+            "status='{}', deepest='{}') "
+            "sceneRead(failures={}, stage='{}', "
+            "dispatch='{}', exception=0x{:08X}, "
+            "instruction=0x{:016X}).",
             summary.cellFormId,
             summary.referenceCount,
             summary.relevantModelCount,
@@ -1233,7 +1370,14 @@ namespace rock_interactive_objects
             native_physics::toString(
                 summary.deepestCollisionStatus),
             native_physics::toString(
-                summary.deepestCollisionStage));
+                summary.deepestCollisionStage),
+            summary.sceneReadFailureCount,
+            native_runtime::toString(
+                summary.lastSceneReadStage),
+            native_runtime::toString(
+                summary.lastVirtualDispatchStatus),
+            summary.lastSceneReadExceptionCode,
+            summary.lastSceneReadExceptionAddress);
         return true;
     }
 
@@ -1441,6 +1585,24 @@ namespace rock_interactive_objects
                 scan.collisionObjectProbeCount +=
                     collisionDiagnostic.
                         collisionObjectCount;
+                scan.sceneReadFailureCount +=
+                    collisionDiagnostic.
+                        sceneReadFailureCount;
+                if (collisionDiagnostic.
+                        sceneReadFailureCount != 0) {
+                    scan.lastSceneReadStage =
+                        collisionDiagnostic.
+                            lastSceneReadStage;
+                    scan.lastVirtualDispatchStatus =
+                        collisionDiagnostic.
+                            lastVirtualDispatchStatus;
+                    scan.lastSceneReadExceptionCode =
+                        collisionDiagnostic.
+                            lastExceptionCode;
+                    scan.lastSceneReadExceptionAddress =
+                        collisionDiagnostic.
+                            lastExceptionAddress;
+                }
                 if (static_cast<std::uint8_t>(
                         collisionDiagnostic.stage) >=
                     static_cast<std::uint8_t>(
@@ -1455,7 +1617,12 @@ namespace rock_interactive_objects
                         "Mechanism probe form=0x{:08X} "
                         "stage=collision-result status='{}' "
                         "deepest='{}' nodes={} objects={} "
-                        "body=0x{:08X}.",
+                        "body=0x{:08X} "
+                        "sceneRead(failures={}, stage='{}', "
+                        "dispatch='{}', exception=0x{:08X}, "
+                        "instruction=0x{:016X}, "
+                        "object=0x{:016X}, vtable=0x{:016X}, "
+                        "function=0x{:016X}).",
                         reference->GetFormID(),
                         native_physics::toString(
                             collisionDiagnostic.status),
@@ -1464,7 +1631,25 @@ namespace rock_interactive_objects
                         collisionDiagnostic.visitedNodes,
                         collisionDiagnostic.
                             collisionObjectCount,
-                        bodyId);
+                        bodyId,
+                        collisionDiagnostic.
+                            sceneReadFailureCount,
+                        native_runtime::toString(
+                            collisionDiagnostic.
+                                lastSceneReadStage),
+                        native_runtime::toString(
+                            collisionDiagnostic.
+                                lastVirtualDispatchStatus),
+                        collisionDiagnostic.
+                            lastExceptionCode,
+                        collisionDiagnostic.
+                            lastExceptionAddress,
+                        collisionDiagnostic.
+                            lastObjectIdentity,
+                        collisionDiagnostic.
+                            lastVirtualTable,
+                        collisionDiagnostic.
+                            lastVirtualFunction);
                 }
                 if (!collisionObject ||
                     bodyId == kInvalidBodyId) {

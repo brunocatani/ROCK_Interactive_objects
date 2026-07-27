@@ -104,6 +104,8 @@ target_compile_options(ROCKInteractiveObjectsCore PRIVATE
 add_library(ROCKInteractiveObjectsRuntimeSupport STATIC
   "${SOURCE_DIR}/runtime/NativeCollisionResolver.cpp"
   "${SOURCE_DIR}/runtime/NativeCollisionResolver.h"
+  "${SOURCE_DIR}/runtime/NativeRuntimeGuard.cpp"
+  "${SOURCE_DIR}/runtime/NativeRuntimeGuard.h"
 )
 target_compile_features(ROCKInteractiveObjectsRuntimeSupport PUBLIC cxx_std_23)
 target_compile_definitions(ROCKInteractiveObjectsRuntimeSupport PRIVATE

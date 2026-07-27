@@ -10,6 +10,7 @@
 #include "mechanism/PersistedStateStore.h"
 #include "runtime/MotionAudioRuntime.h"
 #include "runtime/NativeCollisionResolver.h"
+#include "runtime/NativeRuntimeGuard.h"
 
 #include "RE/Fallout.h"
 
@@ -131,6 +132,20 @@ namespace rock_interactive_objects
             std::size_t missingNodeCount{ 0 };
             std::size_t missingCollisionCount{ 0 };
             std::size_t collisionObjectProbeCount{ 0 };
+            std::size_t sceneReadFailureCount{ 0 };
+            native_runtime::SceneReadStage
+                lastSceneReadStage{
+                    native_runtime::SceneReadStage::None
+                };
+            native_runtime::VirtualDispatchStatus
+                lastVirtualDispatchStatus{
+                    native_runtime::VirtualDispatchStatus::
+                        NotInspected
+                };
+            std::uint32_t lastSceneReadExceptionCode{ 0 };
+            std::uintptr_t lastSceneReadExceptionAddress{
+                0
+            };
             native_physics::CollisionBodyResolveStage
                 deepestCollisionStage{
                     native_physics::
