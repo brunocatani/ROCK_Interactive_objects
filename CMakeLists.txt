@@ -7,7 +7,7 @@ set(VERSION 0.1.0)
 set(ROOT_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
 set(SOURCE_DIR "${ROOT_DIR}/src")
 set(BUILD_DIR "${CMAKE_CURRENT_BINARY_DIR}")
-get_filename_component(WORKSPACE_ROOT "${ROOT_DIR}/../../.." ABSOLUTE)
+get_filename_component(WORKSPACE_ROOT "${ROOT_DIR}/../../PROJECT_ROCK_V2" ABSOLUTE)
 
 if(PROJECT_SOURCE_DIR STREQUAL PROJECT_BINARY_DIR)
   message(FATAL_ERROR "In-source builds are not allowed")
@@ -36,9 +36,9 @@ if(NOT EXISTS "${COMMON_LIB_F4VR_PATH_SELECTED}/CommonLibF4/include/REL/Relocati
   message(FATAL_ERROR "CommonLibF4VR path not found in '${COMMON_LIB_F4VR_PATH_SELECTED}'")
 endif()
 set(ROCK_PROVIDER_SDK_INCLUDE_DIR
-  "${WORKSPACE_ROOT}/main_projects/ROCK/SDK/ROCK/include"
+  "${WORKSPACE_ROOT}/my_frameworks_and_sdks/RPS_SDK/SDK/ROCK/include"
 )
-if(NOT EXISTS "${ROCK_PROVIDER_SDK_INCLUDE_DIR}/ROCKProviderApi.h")
+if(NOT EXISTS "${ROCK_PROVIDER_SDK_INCLUDE_DIR}/ROCK/Client.h")
   message(FATAL_ERROR
     "ROCK provider SDK not found in '${ROCK_PROVIDER_SDK_INCLUDE_DIR}'"
   )

@@ -62,6 +62,8 @@ namespace rock_interactive_objects::native_physics
         }
     };
 
+    [[nodiscard]] std::uintptr_t resolveHknpWorld(std::uintptr_t bhkWorld) noexcept;
+
     /*
      * Native scene pointers are transient witnesses, not lifetime-owning
      * references. This resolver performs guarded, fail-closed reads across the

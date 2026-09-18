@@ -3,128 +3,55 @@
 #include "support/Logger.h"
 
 #include <cstring>
+#include "runtime/NativeCollisionResolver.h"
+#include <RE/Bethesda/PlayerCharacter.h>
+#include <Windows.h>
 
 namespace rock_interactive_objects
 {
-    namespace
-    {
-        constexpr std::uint32_t kRequiredCapabilities =
-            static_cast<std::uint32_t>(
-                rock::provider::RockProviderConsumerCapabilityV1::
-                    FrameSnapshots) |
-            static_cast<std::uint32_t>(
-                rock::provider::RockProviderConsumerCapabilityV1::
-                    TouchGrabTargets);
-    }
-
     RockApiClient& rockApiClient() noexcept
     {
         static RockApiClient client;
         return client;
     }
 
-    bool RockApiClient::initialize() noexcept
-    {
-        if (ready()) {
-            return true;
+    bool RockApiClient::initialize() noexcept {
+        if(ready())return true;
+        const auto module=GetModuleHandleA("ROCK.dll");
+        const auto query=module?reinterpret_cast<rock::api::QueryInterfaceV1>(GetProcAddress(module,rock::api::kQueryExportName)):nullptr;
+        if(_client.connect(query,"ROCK_Interactive_objects")!=rock::api::Status::Ok)return false;
+        _ownerToken=_client.owner();
+        if(_client.acquire(5,_core)!=rock::api::Status::Ok || _client.acquire(3,_touch)!=rock::api::Status::Ok ||
+           _client.acquire(1,_collision)!=rock::api::Status::Ok) {
+            logger::error("ROCK modular touch-grab services unavailable");shutdown();return false;
         }
-
-        const int initializeResult =
-            rock::provider::RockProviderApi::initialize(
-                rock::provider::ROCK_PROVIDER_API_VERSION,
-                rock::provider::
-                    ROCK_PROVIDER_API_V1_TOUCH_GRAB_TARGETS_TABLE_BYTES);
-        if (initializeResult != 0) {
-            logger::error(
-                "ROCK V1 provider initialization failed: result={}.",
-                initializeResult);
-            return false;
-        }
-
-        _api = rock::provider::RockProviderApi::inst;
-        if (!_api ||
-            !rock::provider::supportsOwnerFrameCallbacksV1() ||
-            !rock::provider::supportsTouchGrabTargetsV1() ||
-            !_api->registerConsumerV1 ||
-            !_api->unregisterConsumerV1 ||
-            !_api->registerFrameCallbackForOwnerV1 ||
-            !_api->unregisterFrameCallbackForOwnerV1 ||
-            !_api->setTouchGrabTargetsForScopeV1 ||
-            !_api->clearTouchGrabTargetsForScopeV1 ||
-            !_api->copyTouchGrabStatesForScopeV1 ||
-            !_api->requestTouchGrabYieldV1) {
-            logger::error(
-                "Loaded ROCK V1 provider lacks the complete touch-grab "
-                "target surface.");
-            _api = nullptr;
-            return false;
-        }
-
-        rock::provider::RockProviderConsumerRegistrationV1
-            registration{};
-        constexpr char kModName[] = "ROCK_Interactive_objects";
-        std::memcpy(
-            registration.modName,
-            kModName,
-            sizeof(kModName));
-        registration.requestedCapabilities =
-            kRequiredCapabilities;
-
-        rock::provider::RockProviderConsumerHandleV1 handle{};
-        const auto result =
-            _api->registerConsumerV1(
-                &registration,
-                &handle);
-        if (result !=
-                rock::provider::RockProviderResultV1::Ok ||
-            handle.ownerToken == 0 ||
-            (handle.grantedCapabilities &
-                kRequiredCapabilities) !=
-                kRequiredCapabilities) {
-            logger::error(
-                "ROCK V1 consumer registration failed: result={} "
-                "granted=0x{:08X}.",
-                static_cast<std::uint32_t>(result),
-                handle.grantedCapabilities);
-            if (handle.ownerToken != 0) {
-                static_cast<void>(
-                    _api->unregisterConsumerV1(
-                        handle.ownerToken));
-            }
-            _api = nullptr;
-            return false;
-        }
-
-        _ownerToken = handle.ownerToken;
-        logger::info(
-            "Registered ROCK V1 touch-grab consumer owner={:016X} "
-            "capabilities=0x{:08X}.",
-            _ownerToken,
-            handle.grantedCapabilities);
         return true;
     }
-
-    void RockApiClient::shutdown() noexcept
-    {
-        if (!ready()) {
-            return;
+    void RockApiClient::shutdown() noexcept {
+        const auto status=_client.close();
+        if(status!=rock::api::Status::Ok && status!=rock::api::Status::OwnerNotRegistered) {
+            logger::error("ROCK touch-grab cleanup failed: {}",static_cast<unsigned>(status));return;
         }
-        if (_frameCallbackToken != 0) {
-            static_cast<void>(
-                _api->unregisterFrameCallbackForOwnerV1(
-                    _ownerToken,
-                    _frameCallbackToken));
-            _frameCallbackToken = 0;
-        }
-        static_cast<void>(
-            _api->unregisterConsumerV1(_ownerToken));
-        _ownerToken = 0;
-        _api = nullptr;
+        _ownerToken=0;_frameCallbackToken=0;_core=nullptr;_touch=nullptr;_collision=nullptr;_callback=nullptr;_callbackData=nullptr;
     }
-
-    bool RockApiClient::ready() const noexcept
-    {
-        return _api && _ownerToken != 0;
+    bool RockApiClient::ready() const noexcept {return _ownerToken && _core && _touch && _collision;}
+    void ROCK_CALL RockApiClient::receiveFrame(const rock::api::core::SnapshotV1* core,void* context) {
+        auto* self=static_cast<RockApiClient*>(context);
+        if(!self || !core || !self->_callback)return;
+        RockFrame frame{};static_cast<rock::api::core::SnapshotV1&>(frame)=*core;
+        rock::api::collision::EnvironmentV1 environment{};
+        if(self->_collision->getEnvironment(self->_ownerToken,&environment)==rock::api::Status::Ok &&
+           environment.sample.frameIndex==core->frameIndex && environment.sample.worldGeneration==core->worldGeneration &&
+           environment.sample.skeletonGeneration==core->skeletonGeneration && environment.sample.providerGeneration==core->providerGeneration) {
+            frame.collisionGeneration=environment.sample.collisionGeneration;
+            if(hasLifecycleFlag(core->lifecycleFlags,rock::api::core::LifecycleFlag::WorldAvailable)) {
+                auto* player=RE::PlayerCharacter::GetSingleton();
+                auto* cell=player?player->GetParentCell():nullptr;
+                frame.bhkWorld=cell?reinterpret_cast<std::uintptr_t>(cell->GetbhkWorld()):0;
+                frame.hknpWorld=native_physics::resolveHknpWorld(frame.bhkWorld);
+            }
+        } else frame.providerReady=0;
+        self->_callback(&frame,self->_callbackData);
     }
 
     std::uint64_t RockApiClient::ownerToken() const noexcept
@@ -133,7 +60,7 @@ namespace rock_interactive_objects
     }
 
     bool RockApiClient::registerFrameCallback(
-        const rock::provider::RockProviderFrameCallback callback,
+        const FrameCallback callback,
         void* userData) noexcept
     {
         if (!ready() || !callback) {
@@ -142,59 +69,61 @@ namespace rock_interactive_objects
         if (_frameCallbackToken != 0) {
             return true;
         }
-        return _api->registerFrameCallbackForOwnerV1(
+        _callback=callback; _callbackData=userData;
+        return _core->registerFrameCallbackForOwnerV1(
                    _ownerToken,
-                   callback,
-                   userData,
+                   receiveFrame,
+                   this,
                    &_frameCallbackToken) ==
-               rock::provider::RockProviderResultV1::Ok;
+               rock::api::Status::Ok;
     }
 
-    rock::provider::RockProviderResultV1
+    rock::api::Status
     RockApiClient::publishTouchTargets(
         const std::uint64_t scopeToken,
         const std::span<const
-            rock::provider::RockProviderTouchGrabTargetV1>
+            rock::api::touch::TouchGrabTargetV1>
             targets) const noexcept
     {
         if (!ready()) {
-            return rock::provider::RockProviderResultV1::
+            return rock::api::Status::
                 NotReady;
         }
-        return _api->setTouchGrabTargetsForScopeV1(
+        return _touch->setTouchGrabTargetsForScopeV1(
             _ownerToken,
             scopeToken,
             targets.data(),
             static_cast<std::uint32_t>(targets.size()));
     }
 
-    rock::provider::RockProviderResultV1
+    rock::api::Status
     RockApiClient::clearTouchTargets(
         const std::uint64_t scopeToken) const noexcept
     {
         if (!ready()) {
-            return rock::provider::RockProviderResultV1::
+            return rock::api::Status::
                 NotReady;
         }
-        return _api->clearTouchGrabTargetsForScopeV1(
+        return _touch->clearTouchGrabTargetsForScopeV1(
             _ownerToken,
             scopeToken);
     }
 
-    rock::provider::RockProviderResultV1
+    rock::api::Status
     RockApiClient::copyTouchStates(
         const std::uint64_t scopeToken,
         const std::span<
-            rock::provider::RockProviderTouchGrabStateV1>
+            rock::api::touch::TouchGrabStateV1>
             states,
         std::uint32_t& outCount) const noexcept
     {
         outCount = 0;
         if (!ready()) {
-            return rock::provider::RockProviderResultV1::
+            return rock::api::Status::
                 NotReady;
         }
-        return _api->copyTouchGrabStatesForScopeV1(
+        for(auto& state:states)state={};
+        return _touch->copyTouchGrabStatesForScopeV1(
             _ownerToken,
             scopeToken,
             states.data(),
@@ -202,17 +131,17 @@ namespace rock_interactive_objects
             &outCount);
     }
 
-    rock::provider::RockProviderResultV1
+    rock::api::Status
     RockApiClient::requestTouchYield(
         const std::uint64_t scopeToken,
         const std::uint64_t targetId,
         const std::uint32_t targetGeneration) const noexcept
     {
         if (!ready()) {
-            return rock::provider::RockProviderResultV1::
+            return rock::api::Status::
                 NotReady;
         }
-        return _api->requestTouchGrabYieldV1(
+        return _touch->requestTouchGrabYieldV1(
             _ownerToken,
             scopeToken,
             targetId,

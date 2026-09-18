@@ -46,7 +46,7 @@
     {
       "name": "fast",
       "inherits": ["cmake-dev", "vcpkg", "windows", "vs2022"],
-      "binaryDir": "${sourceDir}/build-fast",
+      "binaryDir": "${sourceDir}/build-interactive-fast",
       "cacheVariables": {
         "BUILD_ROCK_INTERACTIVE_OBJECTS_TESTS": false,
         "POST_BUILD_COPY_PLUGIN": false
@@ -55,7 +55,7 @@
     {
       "name": "tests",
       "inherits": ["cmake-dev", "vcpkg", "windows", "vs2022"],
-      "binaryDir": "${sourceDir}/build-tests",
+      "binaryDir": "${sourceDir}/build-interactive-tests",
       "cacheVariables": {
         "BUILD_ROCK_INTERACTIVE_OBJECTS_TESTS": true,
         "POST_BUILD_COPY_PLUGIN": false

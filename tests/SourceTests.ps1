@@ -121,8 +121,8 @@ Assert-Contains $compatibilityPolicy 'AmbiguousDefinition' "Compatibility inclus
 $productionSource = ((Get-ChildItem -LiteralPath (Join-Path $Root "src") -Recurse -File | ForEach-Object { Get-Content -LiteralPath $_.FullName -Raw }) -join [Environment]::NewLine) + [Environment]::NewLine + $cmake
 Assert-NotContains $productionSource 'PAPER|ROCK_Immersive_Weapons' "Interactive Objects must not require another ROCK consumer."
 
-Assert-Contains $cmake 'main_projects/ROCK/SDK/ROCK/include' "The addon must consume ROCK's central public SDK instead of a copied header."
-Assert-Contains $apiClient 'ROCK_PROVIDER_API_V1_TOUCH_GRAB_TARGETS_TABLE_BYTES' "The client must require the complete V1 touch-grab table extent."
+Assert-Contains $cmake 'my_frameworks_and_sdks/RPS_SDK/SDK/ROCK/include' "The addon must consume ROCK's central public SDK instead of a copied header."
+Assert-Contains $apiClient '_client\.acquire\(3,_touch\)' "The client must require the complete V1 touch-grab table extent."
 Assert-Contains $apiClient 'registerFrameCallbackForOwnerV1' "Runtime work must run through ROCK's owner-bound frame callback."
 Assert-Contains $apiClient 'setTouchGrabTargetsForScopeV1' "The addon must publish touch targets through the scoped V1 API."
 Assert-Contains $apiClient 'copyTouchGrabStatesForScopeV1' "The addon must consume provider-authoritative touch state."

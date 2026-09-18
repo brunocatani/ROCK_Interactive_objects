@@ -87,10 +87,9 @@ namespace rock_interactive_objects
             MotionAudioRuntime motionAudio{};
             std::uint64_t lastProviderSequence{ 0 };
             std::uint64_t lastSemanticUpdateFrame{ 0 };
-            rock::provider::RockProviderTouchGrabPhaseV1
+            rock::api::touch::TouchGrabPhaseV1
                 lastProviderPhase{
-                    rock::provider::
-                        RockProviderTouchGrabPhaseV1::Inactive
+                    rock::api::touch::TouchGrabPhaseV1::Inactive
                 };
             bool nativeTakeoverRequested{ false };
             bool nativeTakeoverActive{ false };
@@ -163,26 +162,26 @@ namespace rock_interactive_objects
                 const ScanSummary&) const noexcept = default;
         };
 
-        static void ROCK_PROVIDER_CALL providerFrameCallback(
-            const rock::provider::RockProviderFrameSnapshot*
+        static void ROCK_CALL providerFrameCallback(
+            const RockFrame*
                 snapshot,
             void* userData) noexcept;
 
         void onProviderFrame(
-            const rock::provider::RockProviderFrameSnapshot&
+            const RockFrame&
                 snapshot) noexcept;
         void clearPublishedTargets() noexcept;
         void clearTrackedState() noexcept;
         [[nodiscard]] bool recordScanSummary(
             const ScanSummary& summary) noexcept;
         void rebuildCurrentCellMechanisms(
-            const rock::provider::RockProviderFrameSnapshot&
+            const RockFrame&
                 snapshot) noexcept;
         void consumeProviderStates(
-            const rock::provider::RockProviderFrameSnapshot&
+            const RockFrame&
                 snapshot) noexcept;
         void advanceLatchedSemantics(
-            const rock::provider::RockProviderFrameSnapshot&
+            const RockFrame&
                 snapshot) noexcept;
         void consumePendingNativeRequests() noexcept;
         void clearPendingNativeRequests() noexcept;
@@ -190,7 +189,7 @@ namespace rock_interactive_objects
         void dispatchReadyNativeSemanticRequests() noexcept;
         void expireNativeSemanticRequests() noexcept;
         void publishTargets(
-            const rock::provider::RockProviderFrameSnapshot&
+            const RockFrame&
                 snapshot) noexcept;
         void applyLatchedPoses() noexcept;
         void recordSemanticUpdate(

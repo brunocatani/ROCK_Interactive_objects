@@ -80,6 +80,12 @@ namespace rock_interactive_objects::native_physics
         }
     }
 
+    std::uintptr_t resolveHknpWorld(std::uintptr_t bhkWorld) noexcept {
+        // Same established FO4VR bhkWorld seam used by ROCK 0.9's HavokRuntime.
+        std::uintptr_t world{};
+        return guardedReadField(bhkWorld,0x60,world) && plausibleAddress(world) ? world : 0;
+    }
+
     CollisionBodyResolveResult resolveCollisionBody(
         const std::uintptr_t collisionObject,
         const std::uintptr_t expectedSceneObject,

@@ -192,18 +192,17 @@ namespace rock_interactive_objects
         }
 
         [[nodiscard]] constexpr std::uint32_t flag(
-            const rock::provider::RockProviderTouchGrabTargetFlagV1
+            const rock::api::touch::TouchGrabTargetFlagV1
                 value) noexcept
         {
             return static_cast<std::uint32_t>(value);
         }
 
         [[nodiscard]] bool frameAllowsTouchTargets(
-            const rock::provider::RockProviderFrameSnapshot&
+            const RockFrame&
                 snapshot) noexcept
         {
-            using rock::provider::RockProviderLifecycleFlag;
-            using rock::provider::hasLifecycleFlag;
+            using rock::api::core::LifecycleFlag;
             return snapshot.providerReady != 0 &&
                    snapshot.bhkWorld != 0 &&
                    snapshot.hknpWorld != 0 &&
@@ -211,31 +210,31 @@ namespace rock_interactive_objects
                    snapshot.configBlocking == 0 &&
                    hasLifecycleFlag(
                        snapshot.lifecycleFlags,
-                       RockProviderLifecycleFlag::WorldAvailable) &&
+                       rock::api::core::LifecycleFlag::WorldAvailable) &&
                    hasLifecycleFlag(
                        snapshot.lifecycleFlags,
-                       RockProviderLifecycleFlag::SkeletonReady) &&
+                       rock::api::core::LifecycleFlag::SkeletonReady) &&
                    hasLifecycleFlag(
                        snapshot.lifecycleFlags,
-                       RockProviderLifecycleFlag::ProviderReady) &&
+                       rock::api::core::LifecycleFlag::ProviderReady) &&
                    hasLifecycleFlag(
                        snapshot.lifecycleFlags,
-                       RockProviderLifecycleFlag::
+                       rock::api::core::LifecycleFlag::
                            GeneratedBodiesValid) &&
                    hasLifecycleFlag(
                        snapshot.lifecycleFlags,
-                       RockProviderLifecycleFlag::
+                       rock::api::core::LifecycleFlag::
                            PhysicsWriteAllowed);
         }
 
         [[nodiscard]] bool frameAllowsSceneWrites(
-            const rock::provider::RockProviderFrameSnapshot&
+            const RockFrame&
                 snapshot) noexcept
         {
             return frameAllowsTouchTargets(snapshot) &&
-                   rock::provider::hasLifecycleFlag(
+                   hasLifecycleFlag(
                        snapshot.lifecycleFlags,
-                       rock::provider::RockProviderLifecycleFlag::
+                       rock::api::core::LifecycleFlag::
                            VisualWriteAllowed);
         }
 
@@ -1011,9 +1010,9 @@ namespace rock_interactive_objects
         return RE::BSEventNotifyControl::kContinue;
     }
 
-    void ROCK_PROVIDER_CALL
+    void ROCK_CALL
     InteractiveObjectRuntime::providerFrameCallback(
-        const rock::provider::RockProviderFrameSnapshot*
+        const RockFrame*
             snapshot,
         void* userData) noexcept
     {
@@ -1039,7 +1038,7 @@ namespace rock_interactive_objects
     }
 
     void InteractiveObjectRuntime::onProviderFrame(
-        const rock::provider::RockProviderFrameSnapshot&
+        const RockFrame&
             snapshot) noexcept
     {
         ++_callbackFrameCounter;
@@ -1049,11 +1048,9 @@ namespace rock_interactive_objects
             return;
         }
         if (snapshot.size <
-                sizeof(
-                    rock::provider::
-                        RockProviderFrameSnapshot) ||
+                sizeof(rock::api::core::SnapshotV1) ||
             snapshot.version !=
-                rock::provider::ROCK_PROVIDER_API_VERSION ||
+                1 ||
             snapshot.providerReady == 0 ||
             snapshot.bhkWorld == 0 ||
             snapshot.hknpWorld == 0) {
@@ -1308,9 +1305,9 @@ namespace rock_interactive_objects
             rockApiClient().clearTouchTargets(
                 kTouchScopeToken);
         if (result !=
-                rock::provider::RockProviderResultV1::Ok &&
+                rock::api::Status::Ok &&
             result !=
-                rock::provider::RockProviderResultV1::
+                rock::api::Status::
                     TargetUnavailable) {
             logger::warn(
                 "Clearing ROCK touch targets failed: result={}.",
@@ -1382,7 +1379,7 @@ namespace rock_interactive_objects
     }
 
     void InteractiveObjectRuntime::rebuildCurrentCellMechanisms(
-        const rock::provider::RockProviderFrameSnapshot&
+        const RockFrame&
             snapshot)
         noexcept
     {
@@ -1701,8 +1698,7 @@ namespace rock_interactive_objects
                         reinterpret_cast<std::uintptr_t>(
                             collisionObject) &&
                     previous->lastProviderPhase !=
-                        rock::provider::
-                            RockProviderTouchGrabPhaseV1::
+                        rock::api::touch::TouchGrabPhaseV1::
                                 Invalidated) {
                     tracked = *previous;
                 } else {
@@ -1860,14 +1856,14 @@ namespace rock_interactive_objects
     }
 
     void InteractiveObjectRuntime::consumeProviderStates(
-        const rock::provider::RockProviderFrameSnapshot&
+        const RockFrame&
             snapshot) noexcept
     {
         if (!_targetsPublished) {
             return;
         }
         std::array<
-            rock::provider::RockProviderTouchGrabStateV1,
+            rock::api::touch::TouchGrabStateV1,
             kMaximumTrackedMechanisms>
             states{};
         std::uint32_t stateCount = 0;
@@ -1877,7 +1873,7 @@ namespace rock_interactive_objects
                 states,
                 stateCount);
         if (result !=
-            rock::provider::RockProviderResultV1::Ok) {
+            rock::api::Status::Ok) {
             if (_callbackFrameCounter -
                     _lastPublishFailureLogFrame >=
                 180) {
@@ -1907,11 +1903,9 @@ namespace rock_interactive_objects
                 states[stateIndex];
             if (providerState.size <
                     sizeof(
-                        rock::provider::
-                            RockProviderTouchGrabStateV1) ||
+                        rock::api::touch::TouchGrabStateV1) ||
                 providerState.version !=
-                    rock::provider::
-                        ROCK_PROVIDER_API_VERSION ||
+                    1 ||
                 providerState.worldGeneration !=
                     snapshot.worldGeneration ||
                 providerState.skeletonGeneration !=
@@ -1967,17 +1961,14 @@ namespace rock_interactive_objects
                     (
                         providerState.flags &
                             static_cast<std::uint32_t>(
-                                rock::provider::
-                                    RockProviderTouchGrabStateFlagV1::
+                                rock::api::touch::TouchGrabStateFlagV1::
                                         CoordinateValid)
                     ) != 0;
                 if ((providerState.phase ==
-                            rock::provider::
-                                RockProviderTouchGrabPhaseV1::
+                            rock::api::touch::TouchGrabPhaseV1::
                                     Held ||
                         providerState.phase ==
-                            rock::provider::
-                                RockProviderTouchGrabPhaseV1::
+                            rock::api::touch::TouchGrabPhaseV1::
                                     Latched) &&
                     (!coordinateValid || !velocityValid)) {
                     logger::warn(
@@ -1998,12 +1989,10 @@ namespace rock_interactive_objects
 
                 if (tracked.nativeTakeoverRequested) {
                     if (providerState.phase ==
-                            rock::provider::
-                                RockProviderTouchGrabPhaseV1::
+                            rock::api::touch::TouchGrabPhaseV1::
                                     Yielded ||
                         providerState.phase ==
-                            rock::provider::
-                                RockProviderTouchGrabPhaseV1::
+                            rock::api::touch::TouchGrabPhaseV1::
                                     Invalidated) {
                         activatePreparedNativeTakeover(
                             tracked,
@@ -2013,8 +2002,7 @@ namespace rock_interactive_objects
                 }
 
                 switch (providerState.phase) {
-                case rock::provider::
-                    RockProviderTouchGrabPhaseV1::Held:
+                case rock::api::touch::TouchGrabPhaseV1::Held:
                     if (tracked.state.authority() !=
                         mechanism::MechanismAuthority::
                             PlayerDriven) {
@@ -2028,8 +2016,7 @@ namespace rock_interactive_objects
                             q,
                             qVelocity));
                     break;
-                case rock::provider::
-                    RockProviderTouchGrabPhaseV1::Latched:
+                case rock::api::touch::TouchGrabPhaseV1::Latched:
                     if (tracked.state.authority() !=
                         mechanism::MechanismAuthority::
                             PlayerDriven) {
@@ -2046,33 +2033,27 @@ namespace rock_interactive_objects
                     static_cast<void>(
                         tracked.state.releasePlayerDrive());
                     break;
-                case rock::provider::
-                    RockProviderTouchGrabPhaseV1::Yielded:
+                case rock::api::touch::TouchGrabPhaseV1::Yielded:
                     static_cast<void>(
                         tracked.state.yieldToNative());
                     break;
-                case rock::provider::
-                    RockProviderTouchGrabPhaseV1::
+                case rock::api::touch::TouchGrabPhaseV1::
                         Invalidated:
                     static_cast<void>(
                         tracked.state.yieldToNative());
                     _forceRescan = true;
                     break;
-                case rock::provider::
-                    RockProviderTouchGrabPhaseV1::Armed:
-                case rock::provider::
-                    RockProviderTouchGrabPhaseV1::Inactive:
+                case rock::api::touch::TouchGrabPhaseV1::Armed:
+                case rock::api::touch::TouchGrabPhaseV1::Inactive:
                 default:
                     break;
                 }
 
                 if (providerState.phase ==
-                        rock::provider::
-                            RockProviderTouchGrabPhaseV1::
+                        rock::api::touch::TouchGrabPhaseV1::
                                 Held ||
                     providerState.phase ==
-                        rock::provider::
-                            RockProviderTouchGrabPhaseV1::
+                        rock::api::touch::TouchGrabPhaseV1::
                                 Latched) {
                     const auto semanticUpdate =
                         tracked.semantic.observe(
@@ -2094,12 +2075,10 @@ namespace rock_interactive_objects
                     persistTracked(tracked);
                 } else if (
                     providerState.phase ==
-                        rock::provider::
-                            RockProviderTouchGrabPhaseV1::
+                        rock::api::touch::TouchGrabPhaseV1::
                                 Yielded ||
                     providerState.phase ==
-                        rock::provider::
-                            RockProviderTouchGrabPhaseV1::
+                        rock::api::touch::TouchGrabPhaseV1::
                                 Invalidated) {
                     const auto semanticUpdate =
                         tracked.semantic.invalidate(false);
@@ -2133,7 +2112,7 @@ namespace rock_interactive_objects
     }
 
     void InteractiveObjectRuntime::advanceLatchedSemantics(
-        const rock::provider::RockProviderFrameSnapshot&
+        const RockFrame&
             snapshot) noexcept
     {
         const double deltaSeconds =
@@ -2316,8 +2295,7 @@ namespace rock_interactive_objects
                 tracked.lastProviderSequence = 0;
                 tracked.lastSemanticUpdateFrame = 0;
                 tracked.lastProviderPhase =
-                    rock::provider::
-                        RockProviderTouchGrabPhaseV1::
+                    rock::api::touch::TouchGrabPhaseV1::
                             Inactive;
                 if (resumed) {
                     persistTracked(tracked);
@@ -2564,11 +2542,11 @@ namespace rock_interactive_objects
     }
 
     void InteractiveObjectRuntime::publishTargets(
-        const rock::provider::RockProviderFrameSnapshot&
+        const RockFrame&
             snapshot) noexcept
     {
         std::array<
-            rock::provider::RockProviderTouchGrabTargetV1,
+            rock::api::touch::TouchGrabTargetV1,
             kMaximumTrackedMechanisms>
             targets{};
         std::size_t targetCount = 0;
@@ -2623,36 +2601,28 @@ namespace rock_interactive_objects
             target.kind =
                 definition.kind ==
                     mechanism::MechanismKind::Revolute ?
-                rock::provider::
-                    RockProviderTouchGrabKindV1::
+                rock::api::touch::TouchGrabKindV1::
                         LimitedHinge :
-                rock::provider::
-                    RockProviderTouchGrabKindV1::
+                rock::api::touch::TouchGrabKindV1::
                         LimitedPrismatic;
             target.flags =
                 flag(
-                    rock::provider::
-                        RockProviderTouchGrabTargetFlagV1::
+                    rock::api::touch::TouchGrabTargetFlagV1::
                             AllowRightHand) |
                 flag(
-                    rock::provider::
-                        RockProviderTouchGrabTargetFlagV1::
+                    rock::api::touch::TouchGrabTargetFlagV1::
                             AllowLeftHand) |
                 flag(
-                    rock::provider::
-                        RockProviderTouchGrabTargetFlagV1::
+                    rock::api::touch::TouchGrabTargetFlagV1::
                             AllowTwoHands) |
                 flag(
-                    rock::provider::
-                        RockProviderTouchGrabTargetFlagV1::
+                    rock::api::touch::TouchGrabTargetFlagV1::
                             LatchOnRelease) |
                 flag(
-                    rock::provider::
-                        RockProviderTouchGrabTargetFlagV1::
+                    rock::api::touch::TouchGrabTargetFlagV1::
                             MatchKeyframedMotion) |
                 flag(
-                    rock::provider::
-                        RockProviderTouchGrabTargetFlagV1::
+                    rock::api::touch::TouchGrabTargetFlagV1::
                             MatchDynamicMotion);
             target.bodyId = tracked.bodyId;
             target.referenceFormId =
@@ -2695,13 +2665,12 @@ namespace rock_interactive_objects
             rockApiClient().publishTouchTargets(
                 kTouchScopeToken,
                 std::span<const
-                    rock::provider::
-                        RockProviderTouchGrabTargetV1>{
+                    rock::api::touch::TouchGrabTargetV1>{
                     targets.data(),
                     targetCount
                 });
         if (result !=
-            rock::provider::RockProviderResultV1::Ok) {
+            rock::api::Status::Ok) {
             if (_callbackFrameCounter -
                     _lastPublishFailureLogFrame >=
                 180) {
@@ -3385,7 +3354,7 @@ namespace rock_interactive_objects
             nextTargetGeneration();
         tracked.lastProviderSequence = 0;
         tracked.lastProviderPhase =
-            rock::provider::RockProviderTouchGrabPhaseV1::
+            rock::api::touch::TouchGrabPhaseV1::
                 Inactive;
         markNativeSemanticAuthorityReady(tracked);
         logger::info(
@@ -3420,7 +3389,7 @@ namespace rock_interactive_objects
         prepareNativeTakeover(tracked, disposition);
 
         if (tracked.lastProviderPhase ==
-            rock::provider::RockProviderTouchGrabPhaseV1::
+            rock::api::touch::TouchGrabPhaseV1::
                 Held) {
             const auto result =
                 rockApiClient().requestTouchYield(
@@ -3428,7 +3397,7 @@ namespace rock_interactive_objects
                     tracked.targetId,
                     tracked.targetGeneration);
             if (result ==
-                rock::provider::RockProviderResultV1::Ok) {
+                rock::api::Status::Ok) {
                 tracked.nativeTakeoverRequested = true;
                 tracked.nativeTakeoverWaitFrames = 0;
                 logger::info(
