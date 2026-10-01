@@ -4,6 +4,7 @@
 #include "runtime/InteractiveObjectRuntime.h"
 #include "runtime/NativeOpenCloseHook.h"
 #include "runtime/Serialization.h"
+#include "runtime/CryopodRuntime.h"
 
 #include <Windows.h>
 
@@ -52,17 +53,22 @@ namespace
         switch (message->type) {
         case F4SE::MessagingInterface::kGameLoaded:
             runtime.onRockAvailable();
+            rock_interactive_objects::CryopodRuntime::get().connect();
             break;
         case F4SE::MessagingInterface::kGameDataReady:
             runtime.onGameDataReady();
+            rock_interactive_objects::CryopodRuntime::get().dataReady();
             break;
         case F4SE::MessagingInterface::kPreLoadGame:
+            rock_interactive_objects::CryopodRuntime::get().invalidate();
             runtime.onPreLoadGame();
             break;
         case F4SE::MessagingInterface::kPostLoadGame:
+            rock_interactive_objects::CryopodRuntime::get().invalidate();
             runtime.onGameSessionReady();
             break;
         case F4SE::MessagingInterface::kNewGame:
+            rock_interactive_objects::CryopodRuntime::get().invalidate();
             runtime.onNewGame();
             break;
         default:
