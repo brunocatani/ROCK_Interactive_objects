@@ -286,7 +286,7 @@
   "name": "Cryopod crossbar \u00e2\u20ac\u201d right hand draft",
   "nodePath": "CryoPodLever01/Lever",
   "notes": "First offline contact draft. Wrap the crossbar from below; close contact with shallow overlap. Review at closed, mid-travel and fully open. Awaiting user approval.",
-  "radius": 3,
+  "radius": 8,
   "review": "draft",
   "rigHash": "1e7e042b78c80269a496c75191ed751e47bbd30d94ec35163e46adb1fd51401a",
   "sourceHash": "1d33de63c8c6301ec6c4f23b8cbbabfc0927debd37a972d1f953b0eae90fd115",
