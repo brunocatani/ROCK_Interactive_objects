@@ -284,7 +284,7 @@ namespace
             "the built-in curated catalog validates");
 
         const auto definitions = curatedCatalog();
-        check(definitions.size() == 6, "catalog covers all verified initial variants");
+        check(definitions.size() == 4, "legacy catalog retains only unsuperseded mechanisms");
 
         CatalogIndex index{};
         check(
@@ -356,21 +356,9 @@ namespace
             "PlayerHouse_Ruin_KitchenRefrigeratorDoor03.nif",
             "PlayerHouse_Ruin_KitchenRefrigeratorDoorMesh003");
         check(
-            ruinedRefrigerator01 != nullptr &&
-                ruinedRefrigerator03 != nullptr,
-            "catalog covers both functional ruined refrigerator doors");
-        if (ruinedRefrigerator01 && ruinedRefrigerator03) {
-            checkNear(
-                coordinateAtNormalizedQ(*ruinedRefrigerator01, 1.0),
-                1.658062696,
-                1.0e-9,
-                "ruined refrigerator 01 preserves its verified open angle");
-            checkNear(
-                coordinateAtNormalizedQ(*ruinedRefrigerator03, 1.0),
-                1.658062696,
-                1.0e-9,
-                "ruined refrigerator 03 preserves its verified open angle");
-        }
+            ruinedRefrigerator01 == nullptr &&
+                ruinedRefrigerator03 == nullptr,
+            "source-driven ruined doors cannot also acquire legacy collision ownership");
 
         const auto* cabinet = findCuratedMechanism(
             "MESHES\\SETDRESSING\\OFFICE\\OFFICEFILECABINET01.NIF",

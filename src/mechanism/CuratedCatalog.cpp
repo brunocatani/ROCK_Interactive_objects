@@ -146,30 +146,13 @@ namespace rock_interactive_objects::mechanism
          * B_DRAWER collision architecture but have distinct closed origins
          * and authored travel distances.
          */
-        static const std::array<MechanismDefinition, 6> definitions{
+        static const std::array definitions{
             makeRefrigeratorDoor(
                 "player-house-refrigerator-exterior-door",
                 "SetDressing\\PlayerHouse\\PlayerHouse_KitchenRefrigeratorDoor02.nif",
                 "PlayerHouse_Ruin_KitchenRefrigeratorDoorMesh002",
                 std::array<std::uint32_t, 1>{
                     0x000F'4735
-                }),
-            makeRefrigeratorDoor(
-                "player-house-ruin-refrigerator-exterior-door-01",
-                "SetDressing\\PlayerHouse_Ruin\\PlayerHouse_Ruin_KitchenRefrigeratorDoor01.nif",
-                "PlayerHouse_Ruin_KitchenRefrigeratorDoorMesh003",
-                std::array<std::uint32_t, 4>{
-                    0x000A'B71F,
-                    0x000A'B723,
-                    0x000A'B724,
-                    0x000A'B725
-                }),
-            makeRefrigeratorDoor(
-                "player-house-ruin-refrigerator-exterior-door-03",
-                "SetDressing\\PlayerHouse_Ruin\\PlayerHouse_Ruin_KitchenRefrigeratorDoor03.nif",
-                "PlayerHouse_Ruin_KitchenRefrigeratorDoorMesh003",
-                std::array<std::uint32_t, 1>{
-                    0x001A'8A30
                 }),
             makeOfficeFileCabinetDrawer(
                 "office-file-cabinet-01-drawer",

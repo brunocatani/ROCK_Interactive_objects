@@ -90,9 +90,6 @@ Assert-NotContains $exports 'GetProviderApi' "The independent foundation must no
 
 Assert-Contains $catalog 'PlayerHouse_KitchenRefrigeratorDoor02\.nif' "The approved refrigerator exterior-door definition is missing."
 Assert-Contains $catalog 'PlayerHouse_Ruin_KitchenRefrigeratorDoorMesh002' "The verified refrigerator moving node is missing."
-Assert-Contains $catalog 'PlayerHouse_Ruin_KitchenRefrigeratorDoor01\.nif' "The verified ruined refrigerator 01 definition is missing."
-Assert-Contains $catalog 'PlayerHouse_Ruin_KitchenRefrigeratorDoor03\.nif' "The verified ruined refrigerator 03 definition is missing."
-Assert-Contains $catalog 'PlayerHouse_Ruin_KitchenRefrigeratorDoorMesh003' "The verified ruined refrigerator moving node is missing."
 Assert-Contains $catalog 'OfficeFileCabinet01\.nif' "The approved office file-cabinet definition is missing."
 Assert-Contains $catalog 'OfficeFileCabinet02\.nif' "The verified office file-cabinet 02 definition is missing."
 Assert-Contains $catalog 'OfficeFileCabinet03\.nif' "The verified office file-cabinet 03 definition is missing."

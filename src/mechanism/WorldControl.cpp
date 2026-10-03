@@ -1,0 +1,81 @@
+#include "WorldControl.h"
+#include <algorithm>
+#include <cmath>
+#include <limits>
+namespace rock_interactive_objects::world {
+using namespace mechanism;
+Frame interpolate(const Frame& a,const Frame& b,double t) noexcept {
+    Quat end=b.rotation;if(dot(a.rotation,end)<0)end={-end.w,-end.x,-end.y,-end.z};
+    Quat rotation{a.rotation.w+(end.w-a.rotation.w)*t,a.rotation.x+(end.x-a.rotation.x)*t,
+        a.rotation.y+(end.y-a.rotation.y)*t,a.rotation.z+(end.z-a.rotation.z)*t};
+    Quat unit;if(!tryNormalize(rotation,unit))unit=a.rotation;
+    return {a.position+(b.position-a.position)*t,unit,a.scale+(b.scale-a.scale)*t};
+}
+Frame sample(std::span<const Frame> frames,double p) noexcept {
+    if(frames.empty())return {};
+    const double x=std::clamp(p,0.,1.)*(frames.size()-1);
+    const auto i=static_cast<std::size_t>(x);
+    return interpolate(frames[i],frames[(std::min)(i+1,frames.size()-1)],x-i);
+}
+Frame inverse(const Frame& f) noexcept {const auto q=conjugate(f.rotation);return {rotateVector(q,f.position*-1)/f.scale,q,1/f.scale};}
+Vec3 contact(const Profile& p,double progress) noexcept {return cryo::point(sample(p.contactFrames,progress),p.contact);}
+Frame hand(const Profile& p,double progress,bool left,double scale,const Frame& root) noexcept {
+    const auto part=cryo::compose(root,sample(p.contactFrames,progress));
+    auto rotation=p.handRotation;
+    // Mirror wrist orientation through the local handle X plane and hand Z
+    // plane, retaining the same physical surface point for either hand.
+    if(left){auto rows=cryo::toNiRotation(rotation);const double a[]{1,1,-1},b[]{-1,1,1};
+        for(int r=0;r<3;++r)for(int c=0;c<3;++c)rows[r*3+c]*=a[r]*b[c];rotation=cryo::fromNiRotation(rows).value_or(Quat{});}
+    cryo::Grip grip;std::copy(p.fingers.begin(),p.fingers.end(),grip.fingers.begin());
+    if(left)grip=cryo::mirrorGrip(grip);
+    Frame result{{},multiply(part.rotation,rotation),scale};
+    result.position=cryo::point(part,p.contact)-rotateVector(result.rotation,cryo::palmPoint(grip)*scale);
+    return result;
+}
+double advance(const Profile& p,double progress,Vec3 delta) noexcept {
+    if(p.contactFrames.size()<2||!isFinite(delta))return progress;
+    const auto target=contact(p,progress)+delta;
+    const int segments=static_cast<int>(p.contactFrames.size()-1);
+    const int center=static_cast<int>(progress*segments);
+    double best=lengthSquared(target-contact(p,progress)),answer=progress;
+    for(int i=(std::max)(0,center-8);i<(std::min)(segments,center+9);++i){
+        const auto a=contact(p,double(i)/segments),b=contact(p,double(i+1)/segments),d=b-a;
+        const auto len=lengthSquared(d);if(len<1e-9)continue;
+        const double t=std::clamp(dot(target-a,d)/len,0.,1.);
+        const double distance=lengthSquared(target-(a+d*t));
+        if(distance<best){best=distance;answer=(i+t)/segments;}
+    }
+    return answer;
+}
+double fit(const Profile& p,std::span<const Frame> locals) noexcept {
+    if(p.tracks.empty()||locals.size()!=p.tracks.size())return 0;
+    double best=std::numeric_limits<double>::infinity(),progress=0;
+    const auto count=p.tracks[0].samples.size();
+    for(std::size_t s=0;s<count;++s){double error=0;for(std::size_t t=0;t<locals.size();++t){
+        const auto& expected=p.tracks[t].samples[s];
+        error+=lengthSquared(locals[t].position-expected.position)+100*std::pow(angularDistance(locals[t].rotation,expected.rotation),2);
+    }if(error<best){best=error;progress=double(s)/(count-1);}}
+    return progress;
+}
+PressProbe probe(const Profile& p,std::span<const Vec3> points) noexcept {
+    const auto origin=contact(p,0);PressProbe result{};
+    double nearest=std::numeric_limits<double>::infinity(),nearestInside=nearest;
+    for(const auto& point:points){const auto v=point-origin;const double depth=dot(v,p.pressAxis);
+        const double distance=lengthSquared(v);const bool inside=length(v-p.pressAxis*depth)<=p.pressRadius&&std::abs(depth)<16;
+        if(inside&&distance<nearestInside){result={true,depth+.6};nearestInside=distance;}
+        if(!result.inside&&distance<nearest){result.depth=depth+.6;nearest=distance;}
+    }
+    return result;
+}
+bool Press::update(bool inside,double depth,double travel,double dt) noexcept {
+    if(!std::isfinite(depth)||!std::isfinite(travel)||travel<=0)return false;
+    if(depth<=-.8){armed=true;latched=false;}
+    if(!inside){armed=depth<=-.8;latched=false;}
+    const double desired=inside?std::clamp(depth/travel,0.,1.):0;
+    // Physical depression follows the input immediately; an unheld cap springs
+    // back instead of teleporting. Rearming depends on withdrawal, not a timer.
+    progress=desired>=progress?desired:(std::max)(desired,progress-std::clamp(dt,0.,.1)*8);
+    const bool fire=inside&&armed&&!latched&&depth>=travel*.85&&depth>previousDepth;
+    if(fire){latched=true;armed=false;}previousDepth=depth;return fire;
+}
+}

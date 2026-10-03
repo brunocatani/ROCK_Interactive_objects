@@ -1,0 +1,43 @@
+"""Validate and embed the offline-authored motion/hand data, with no runtime I/O."""
+import json, math, sys
+from pathlib import Path
+
+source,output=map(Path,sys.argv[1:])
+data=json.loads(source.read_text())
+assert data['format']=='rock-world-profiles' and data['version']==1
+def number(n):
+    assert isinstance(n,(int,float)) and math.isfinite(n) and abs(n)<1e6
+    return format(n,'.17g')
+def vector(v):
+    assert len(v)==3
+    return '{'+','.join(map(number,v))+'}'
+def rotation(q):
+    assert len(q)==4 and abs(sum(v*v for v in q)-1)<.002
+    return '{'+','.join(map(number,[q[3],*q[:3]]))+'}'
+def frame(f):
+    assert .001<f['scale']<100
+    return '{'+vector(f['position'])+','+rotation(f['rotation'])+','+number(f['scale'])+'}'
+lines=['// Generated from offline native Animation Maker samples.','#pragma once','#include "mechanism/WorldControl.h"','namespace rock_interactive_objects::world::authored {']
+profiles=[];seen=set()
+for i,p in enumerate(data['profiles']):
+    # Archive-only motion sources remain authoring references; their retargeted
+    # placed variants below are the live runtime registrations.
+    if not p['bases']:continue
+    assert p['id'] not in seen;seen.add(p['id'])
+    assert p['kind'] in ('Grab','Press','Pump') and 0<p['radius']<=16 and 0<p['pressRadius']<=16
+    assert len(p['tracks'])<=4 and len(p['fingers'])==15 and len(p['sourceHash'])==64
+    prefix=f'p{i}'
+    def frames(name,values):
+        assert len(values) in (15,81)
+        lines.append(f'inline constexpr std::array<Frame,{len(values)}> {name}{{{{'+','.join(map(frame,values))+'}};')
+    tracknames=[]
+    for ti,(name,values) in enumerate(p['tracks'].items()):
+        assert name and len(name)<128
+        array=f'{prefix}t{ti}';frames(array,values);tracknames.append('{'+json.dumps(name)+','+array+'}')
+    lines.append(f'inline constexpr std::array<Track,{len(tracknames)}> {prefix}tracks{{{{'+','.join(tracknames)+'}};')
+    frames(prefix+'contact',p['contactFrames']);frames(prefix+'fingers',p['fingers'])
+    lines.append(f'inline constexpr std::array<std::uint32_t,{len(p["bases"])}> {prefix}bases{{'+','.join('0x'+b for b in p['bases'])+'};')
+    profiles.append('{'+','.join([json.dumps(p['id']),json.dumps(p['model']),json.dumps(p['sourceHash']),'Kind::'+p['kind'],prefix+'bases',prefix+'tracks',prefix+'contact',vector(p['contact']),rotation(p['handRotation']),number(p['radius']),number(p['pressRadius']),vector(p['pressAxis']),number(p['pressTravel']),prefix+'fingers'])+'}')
+lines.append(f'inline constexpr std::array<Profile,{len(profiles)}> profiles{{{{'+','.join(profiles)+'}};\n}')
+text='\n'.join(lines)+'\n';output.parent.mkdir(parents=True,exist_ok=True)
+if not output.exists() or output.read_text()!=text:output.write_text(text,encoding='utf-8')

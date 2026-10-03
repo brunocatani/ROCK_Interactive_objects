@@ -2,6 +2,7 @@
 
 #include "runtime/InteractiveObjectRuntime.h"
 #include "runtime/CryopodRuntime.h"
+#include "runtime/WorldInteractionRuntime.h"
 #include "support/Logger.h"
 
 #include <array>
@@ -85,6 +86,7 @@ namespace rock_interactive_objects::native_open_close_hook
              */
             if (reference) {
                 CryopodRuntime::get().nativeActivation(reference->GetFormID());
+                WorldInteractionRuntime::get().nativeActivation(reference->GetFormID());
                 InteractiveObjectRuntime::get().
                     queueNativeOpenCloseRequest(
                         reference->GetFormID(),

@@ -1,0 +1,307 @@
+#include "WorldInteractionRuntime.h"
+#include "WorldProfileData.h"
+#include "NativeRuntimeGuard.h"
+#include "support/Logger.h"
+#include <Windows.h>
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+
+namespace rock_interactive_objects {
+namespace {
+namespace api=rock::api;
+constexpr api::Hand side[]{api::Hand::Right,api::Hand::Left};
+thread_local bool ownActivation=false;
+bool nativeReady() noexcept {
+    if(!REL::Module::IsVR()||REL::Module::get().version()!=F4SE::RUNTIME_VR_1_2_72)return false;
+    struct Entry{std::uintptr_t rva;std::array<unsigned char,6> bytes;};
+    constexpr Entry entries[]{
+        {0x3F4A60,{0x48,0x89,0x5C,0x24,0x10,0x44}},
+        {0x3F49E0,{0x48,0x89,0x5C,0x24,0x08,0x57}},
+        {0x14A5E0,{0x40,0x57,0x48,0x83,0xEC,0x20}},
+        {0x1C18500,{0x48,0x89,0x74,0x24,0x10,0x57}},
+        {0x1C233F0,{0x48,0x8B,0x12,0x33,0xC0,0x48}},
+        {0x1C23740,{0x40,0x53,0x48,0x83,0xEC,0x60}},
+        {0x1C31C10,{0x40,0x53,0x48,0x83,0xEC,0x20}}};
+    for(const auto& e:entries){std::array<unsigned char,6> actual{};if(!native_runtime::guardedCopy(reinterpret_cast<void*>(REL::Module::get().base()+e.rva),actual.data(),actual.size())||actual!=e.bytes){logger::error("World interaction native boundary mismatch RVA={:X}",e.rva);return false;}}
+    return true;
+}
+using world::Frame;using world::Vec3;using world::Profile;
+constexpr auto requireFlags=static_cast<std::uint32_t>(api::core::AnimationPhaseContextFlagV1::RockEnabled)|
+    static_cast<std::uint32_t>(api::core::AnimationPhaseContextFlagV1::ProviderReady)|
+    static_cast<std::uint32_t>(api::core::AnimationPhaseContextFlagV1::SkeletonReady)|
+    static_cast<std::uint32_t>(api::core::AnimationPhaseContextFlagV1::VisualWritesAllowed);
+bool samePath(std::string_view a,std::string_view b) noexcept {
+    if(b.starts_with("meshes/"))b.remove_prefix(7);
+    if(a.starts_with("meshes/"))a.remove_prefix(7);
+    if(a.size()!=b.size())return false;
+    for(std::size_t i=0;i<a.size();++i){char c=a[i]=='\\'?'/':a[i];if(c>='A'&&c<='Z')c+=32;if(c!=b[i])return false;}return true;
+}
+std::optional<Frame> read(const RE::NiTransform& t) noexcept {
+    cryo::StoredRotation r{};for(int i=0;i<3;++i)for(int j=0;j<3;++j)r[i*3+j]=t.rotate.entry[i][j];
+    const auto q=cryo::fromNiRotation(r);if(!q)return {};
+    Frame f{{t.translate.x,t.translate.y,t.translate.z},*q,t.scale};return cryo::valid(f)?std::optional{f}:std::nullopt;
+}
+std::optional<Frame> read(const api::Transform& t) noexcept {
+    cryo::StoredRotation r{};std::copy(std::begin(t.rotate),std::end(t.rotate),r.begin());const auto q=cryo::fromNiRotation(r);if(!q)return {};
+    Frame f{{t.translate[0],t.translate[1],t.translate[2]},*q,t.scale};return cryo::valid(f)?std::optional{f}:std::nullopt;
+}
+api::Transform encode(const Frame& f) noexcept {
+    api::Transform t;auto r=cryo::toNiRotation(f.rotation);for(int i=0;i<9;++i)t.rotate[i]=static_cast<float>(r[i]);
+    t.translate[0]=static_cast<float>(f.position.x);t.translate[1]=static_cast<float>(f.position.y);t.translate[2]=static_cast<float>(f.position.z);t.scale=static_cast<float>(f.scale);return t;
+}
+void assign(RE::NiTransform& t,const Frame& f) noexcept {
+    const auto r=cryo::toNiRotation(f.rotation);for(int i=0;i<3;++i)for(int j=0;j<3;++j)t.rotate.entry[i][j]=static_cast<float>(r[i*3+j]);
+    t.translate={static_cast<float>(f.position.x),static_cast<float>(f.position.y),static_cast<float>(f.position.z)};t.scale=static_cast<float>(f.scale);
+}
+RE::NiAVObject* find(RE::NiAVObject* root,std::string_view name) {
+    const auto d=native_runtime::inspectVirtualDispatch(reinterpret_cast<std::uintptr_t>(root),0x31);const auto base=REL::Module::get().base();
+    if(!d.ready()||(d.function!=base+0x1C18500&&d.function!=base+0x1C233F0))return nullptr;
+    using Find=RE::NiAVObject*(*)(RE::NiAVObject*,const RE::BSFixedString&);
+    return reinterpret_cast<Find>(d.function)(root,RE::BSFixedString(name));
+}
+bool allows(RE::TESObjectREFR* ref,const Profile& p) {
+    if(!ref||ref->IsDeleted()||ref->IsDisabled())return false;
+    auto* model=ref->GetTESModel();if(!model||!model->GetModel()||!samePath(model->GetModel(),p.model))return false;
+    const auto* base=ref->GetObjectReference();if(!base)return false;
+    if(!p.bases.empty()&&std::find(p.bases.begin(),p.bases.end(),base->GetFormID())==p.bases.end())return false;
+    if(!base->Is(RE::ENUM_FORM_ID::kDOOR)&&!base->Is(RE::ENUM_FORM_ID::kCONT)&&!base->Is(RE::ENUM_FORM_ID::kACTI)&&!(p.kind==world::Kind::Pump&&base->Is(RE::ENUM_FORM_ID::kFURN)))return false;
+    if(auto* lock=ref->GetLock();lock&&(lock->flags&1))return false;
+    return !ref->extraList||!ref->extraList->GetByType<RE::ExtraTeleport>();
+}
+template<class T> bool current(const T& s,const api::core::AnimationPhaseContextV1& c) {
+    return s.worldGeneration==c.worldGeneration&&s.skeletonGeneration==c.skeletonGeneration&&s.providerGeneration==c.providerGeneration&&s.frameIndex<=c.frameIndex&&c.frameIndex-s.frameIndex<=1;
+}
+}
+struct WorldInteractionRuntime::Scene {
+    Target* target{};
+    RE::TESObjectREFR* ref{};
+    RE::NiAVObject* root{};
+    Frame frame{};
+    std::array<RE::NiAVObject*,4> tracks{};
+    std::array<Frame,4> locals{};
+    std::array<RE::NiAVObject*,128> nodes{};std::size_t count{};
+    bool valid{},prepareWrite{};int stage{};
+};
+void WorldInteractionRuntime::resolve(void* data) noexcept {
+    auto& s=*static_cast<Scene*>(data);const auto& p=*s.target->profile;s.stage=1;
+    s.ref=RE::TESForm::GetFormByID<RE::TESObjectREFR>(s.target->ref);if(!allows(s.ref,p))return;
+    s.stage=2;s.root=s.ref->Get3D();if(!s.root)return;const auto rootFrame=read(s.root->world);if(!rootFrame)return;s.frame=*rootFrame;
+    const auto base=REL::Module::get().base();
+    for(std::size_t i=0;i<p.tracks.size();++i){s.stage=10+static_cast<int>(i);auto* n=find(s.root,p.tracks[i].name);if(!n)return;
+        const auto f=read(n->local);if(!f)return;
+        const auto d=native_runtime::inspectVirtualDispatch(reinterpret_cast<std::uintptr_t>(n),0x37);
+        if(!d.ready()||(d.function!=base+0x1C23740&&d.function!=base+0x1C31C10))return;
+        s.locals[i]=*f;s.tracks[i]=n;}
+    if(!s.prepareWrite){s.stage=30;s.valid=true;return;}
+    // Only scenes receiving a pose need a hierarchy walk. Nearby hover/press
+    // selection reads the bounded target list, without visiting every mesh.
+    // Bounded BFS in parent-before-child order. Slot 31's verified recursive
+    // implementation identifies NiNode's runtime children (VR +160).
+    s.nodes[s.count++]=s.root;
+    for(std::size_t i=0;i<s.count;++i){auto* n=s.nodes[i];s.stage=20;
+        const auto dispatch=native_runtime::inspectVirtualDispatch(reinterpret_cast<std::uintptr_t>(n),0x31);
+        if(!dispatch.ready())return;
+        if(dispatch.function==base+0x1C18500){const auto& children=reinterpret_cast<RE::NiNode*>(n)->GetRuntimeData().children;
+            if(children.size()>128)return;
+            for(const auto& child:children)if(child){if(s.count==s.nodes.size()||child->parent!=n)return;s.nodes[s.count++]=child.get();}}
+    }
+    s.stage=30;s.valid=true;
+}
+void WorldInteractionRuntime::write(void* data) noexcept {
+    auto& s=*static_cast<Scene*>(data);const auto& p=*s.target->profile;
+    for(std::size_t i=0;i<p.tracks.size();++i)assign(s.tracks[i]->local,world::sample(p.tracks[i].samples,s.target->progress));
+    const auto base=REL::Module::get().base();
+    for(std::size_t i=0;i<s.count;++i){auto* n=s.nodes[i];if(n==s.root)continue;
+        const auto d=native_runtime::inspectVirtualDispatch(reinterpret_cast<std::uintptr_t>(n),0x37);
+        // Source controllers are not ticked here. Particle systems remain
+        // native; only the verified node/geometry world updates are invoked.
+        if(d.ready()&&(d.function==base+0x1C23740||d.function==base+0x1C31C10))n->UpdateWorldData(nullptr);
+    }
+}
+WorldInteractionRuntime& WorldInteractionRuntime::get() noexcept {static WorldInteractionRuntime service;return service;}
+void WorldInteractionRuntime::connect() noexcept {
+    if(callbackToken_)return;
+    try {
+        if(!nativeReady())return;
+        auto module=GetModuleHandleA("ROCK.dll");const auto query=module?reinterpret_cast<api::QueryInterfaceV1>(GetProcAddress(module,api::kQueryExportName)):nullptr;
+        auto status=client_.connect(query,"ROCK_Interactive_objects_World");if(status!=api::Status::Ok)return;
+        const api::core::ApiV1* core{};
+        if((status=client_.acquire(5,core))!=api::Status::Ok||(status=client_.acquire(1,hands_))!=api::Status::Ok||(status=client_.acquire(3,input_))!=api::Status::Ok||
+            (status=client_.acquire(1,grab_))!=api::Status::Ok||(status=client_.acquire(3,animation_))!=api::Status::Ok||(status=client_.acquire(1,references_))!=api::Status::Ok||
+            (status=client_.acquire(3,touch_))!=api::Status::Ok||(status=core->registerAnimationPhaseCallbackV1(client_.owner(),callback,this,&callbackToken_))!=api::Status::Ok){
+            logger::error("World interaction bind rejected status={}",static_cast<unsigned>(status));(void)client_.close();return;}
+        logger::info("World interactions ready: {} authored profiles; physical presses and source-driven handles",world::authored::profiles.size());
+    }catch(const std::exception& e){logger::error("World interaction bind: {}",e.what());}catch(...){logger::error("World interaction bind failed");}
+}
+void WorldInteractionRuntime::dataReady() noexcept {ready_.store(true);connect();}
+void WorldInteractionRuntime::invalidate() noexcept {epoch_.fetch_add(1);}
+void WorldInteractionRuntime::nativeActivation(std::uint32_t ref) noexcept {if(!ownActivation)externalRef_.store(ref);}
+void WorldInteractionRuntime::clearHand(int h) noexcept {
+    auto& c=control_[h];if(c.authored)(void)touch_->clearAuthoredHand(client_.owner(),side[h]);
+    if(c.visual)(void)animation_->clearHandVisualAuthorityV1(client_.owner(),side[h]);
+    if(c.input)(void)input_->clearHandInputSuppressionV1(client_.owner(),side[h]);
+    c.authored=c.visual=c.input=false;
+}
+void WorldInteractionRuntime::clear(const char* reason) noexcept {
+    if(heldHand_>=0)logger::info("World grip released: {}",reason);
+    for(auto& t:targets_)if(t.ref&&t.manual&&t.profile->kind==world::Kind::Press){
+        Scene scene{&t};scene.prepareWrite=true;const auto resolved=native_runtime::guardedInvoke(resolve,&scene);
+        if(resolved.completed&&scene.valid&&reinterpret_cast<std::uintptr_t>(scene.root)==t.root){t.progress=0;(void)native_runtime::guardedInvoke(write,&scene);}
+    }
+    clearHand(0);clearHand(1);control_={};heldHand_=heldTarget_=-1;targets_={};cell_=0;scanCursor_=0;scanDelay_=0;
+    epoch_.fetch_add(1);seenEpoch_=epoch_.load();
+}
+void WorldInteractionRuntime::considerReference(std::uint32_t id) {
+    if(!id||std::any_of(targets_.begin(),targets_.end(),[&](const auto& t){return t.ref==id;}))return;
+    auto* ref=RE::TESForm::GetFormByID<RE::TESObjectREFR>(id);if(!ref||!ref->GetObjectReference())return;
+    const auto base=ref->GetObjectReference()->GetFormID();
+    for(const auto& p:world::authored::profiles){if(std::find(p.bases.begin(),p.bases.end(),base)==p.bases.end())continue;
+        if(!allows(ref,p))return;
+        auto slot=std::find_if(targets_.begin(),targets_.end(),[](const auto& t){return !t.ref;});if(slot==targets_.end())return;
+        *slot={id,&p};logger::info("World target discovered profile={} ref={:08X}",p.id,id);return;}
+}
+void WorldInteractionRuntime::scan() {
+    auto* player=RE::PlayerCharacter::GetSingleton();auto* cell=player?player->GetParentCell():nullptr;if(!cell)return;
+    if(cell_!=cell->GetFormID()){clear("cell changed");cell_=cell->GetFormID();}
+    if(scanDelay_>0)return;
+    const auto count=cell->references.size();
+    for(int budget=0;budget<64&&scanCursor_<count;++budget,++scanCursor_){const auto& owned=cell->references[static_cast<std::uint32_t>(scanCursor_)];auto* ref=owned.get();if(!ref||!ref->GetObjectReference())continue;
+        const auto delta=ref->GetPosition()-player->GetPosition();if(delta.x*delta.x+delta.y*delta.y+delta.z*delta.z>400.f*400.f)continue;
+        considerReference(ref->GetFormID());
+    }
+    if(scanCursor_>=count){scanCursor_=0;scanDelay_=2;}
+}
+bool WorldInteractionRuntime::publish(int h,const Target& t,Vec3 point,std::uint32_t flags,const Context& c) {
+    api::touch::v1_1::AuthoredHand r{};r.hand=side[h];r.flags=flags;r.referenceFormId=t.ref;r.contactWorldGame={float(point.x),float(point.y),float(point.z)};r.leaseFrames=2;
+    if(touch_->v1.getSample(client_.owner(),&r.sample)!=api::Status::Ok||touch_->setAuthoredHand(client_.owner(),&r)!=api::Status::Ok)return false;
+    control_[h].authored=true;
+    if(!(flags&4)&&control_[h].input){(void)input_->clearHandInputSuppressionV1(client_.owner(),side[h]);control_[h].input=false;}
+    if(flags&4){api::input::HandInputSuppressionRequestV1 input{};input.hand=side[h];input.flags=static_cast<std::uint32_t>(api::input::HandInputSuppressionFlagV1::SuppressOpenVrGameInput)|static_cast<std::uint32_t>(api::input::HandInputSuppressionFlagV1::SuppressHeldWeaponTriggerEquip);
+        input.leaseFrames=2;input.worldGeneration=c.worldGeneration;input.skeletonGeneration=c.skeletonGeneration;input.providerGeneration=c.providerGeneration;
+        if(input_->setHandInputSuppressionV1(client_.owner(),&input)!=api::Status::Ok)return false;control_[h].input=true;}
+    return true;
+}
+void WorldInteractionRuntime::present(int h,const Target& t,const Scene& s,const Context& c) {
+    api::animation::HandVisualAuthorityRequestV1 r{};r.hand=side[h];r.flags=3;r.priority=450;r.fingerLocalTransformMask=0x7fff;
+    r.worldTransform=encode(world::hand(*t.profile,t.progress,h!=0,control_[h].raw.scale,s.frame));
+    for(int i=0;i<15;++i){auto f=t.profile->fingers[i];if(h){f.position.z=-f.position.z;f.rotation.x=-f.rotation.x;f.rotation.y=-f.rotation.y;}r.fingerLocalTransforms[i]=encode(f);}
+    r.leaseFrames=2;r.worldGeneration=c.worldGeneration;r.skeletonGeneration=c.skeletonGeneration;r.providerGeneration=c.providerGeneration;
+    const auto status=animation_->setHandVisualAuthorityV1(client_.owner(),&r);if(status==api::Status::Ok)control_[h].visual=true;
+    else{logger::warn("World grip pose rejected status={}",static_cast<unsigned>(status));clearHand(h);heldHand_=heldTarget_=-1;}
+}
+void WorldInteractionRuntime::activate(const Target& target,bool open) {
+    auto* tasks=F4SE::GetTaskInterface();if(!tasks)return;
+    const auto epoch=epoch_.load();const auto ref=target.ref;const auto* profile=target.profile;const auto root=target.root;
+    tasks->AddTask([epoch,ref,profile,open,root]{auto& service=get();if(service.epoch_.load()!=epoch)return;
+        struct Action {std::uint32_t ref;const Profile* profile;bool open;std::uintptr_t root;bool accepted{};};Action action{ref,profile,open,root};
+        ownActivation=true;
+        const auto result=native_runtime::guardedInvoke([](void* value) noexcept {auto& a=*static_cast<Action*>(value);auto* ref=RE::TESForm::GetFormByID<RE::TESObjectREFR>(a.ref);auto* player=RE::PlayerCharacter::GetSingleton();if(!allows(ref,*a.profile)||reinterpret_cast<std::uintptr_t>(ref->Get3D())!=a.root||!player)return;
+            const auto delta=ref->GetPosition()-player->GetPosition();if(delta.x*delta.x+delta.y*delta.y+delta.z*delta.z>500.f*500.f)return;
+            const auto base=REL::Module::get().base();using Blocked=bool(*)(RE::TESObjectREFR*);if(reinterpret_cast<Blocked>(base+0x3F49E0)(ref))return;
+            if(ref->GetObjectReference()->Is(RE::ENUM_FORM_ID::kDOOR)){using State=std::uint32_t(*)(RE::TESObjectREFR*);const auto s=reinterpret_cast<State>(base+0x14A5E0)(ref);if(s==(a.open?1u:3u)){a.accepted=true;return;}if(s!=(a.open?3u:1u))return;}
+            using Activate=bool(*)(RE::TESObjectREFR*,RE::TESObjectREFR*,RE::TESBoundObject*,std::int32_t,bool,bool,bool);
+            a.accepted=reinterpret_cast<Activate>(base+0x3F4A60)(ref,RE::PlayerCharacter::GetSingleton(),nullptr,1,false,false,false);
+        },&action);ownActivation=false;
+        logger::info("World native activation profile={} ref={:08X} open={} accepted={} fault={:08X}",profile->id,ref,open,action.accepted,result.exceptionCode);
+        if(!action.accepted||!result.completed)service.rejectedRef_.store(ref);
+    });
+}
+void ROCK_CALL WorldInteractionRuntime::callback(const Context* c,void* self) noexcept {
+    if(!c||!self)return;try{static_cast<WorldInteractionRuntime*>(self)->phase(*c);}catch(const std::exception& e){logger::error("World interaction frame: {}",e.what());static_cast<WorldInteractionRuntime*>(self)->clear("exception");}catch(...){static_cast<WorldInteractionRuntime*>(self)->clear("exception");}
+}
+void WorldInteractionRuntime::phase(const Context& c) {
+    if(!ready_.load()||!callbackToken_||(c.phase!=api::core::AnimationPhaseV1::BeforeRock&&c.phase!=api::core::AnimationPhaseV1::AfterRock))return;
+    const std::array<std::uint32_t,3> generations{c.worldGeneration,c.skeletonGeneration,c.providerGeneration};
+    if(seenEpoch_!=epoch_.load()||generations!=generations_){clear("lifecycle changed");generations_=generations;}
+    if((c.flags&requireFlags)!=requireFlags||(c.flags&(static_cast<std::uint32_t>(api::core::AnimationPhaseContextFlagV1::MenuBlocking)|static_cast<std::uint32_t>(api::core::AnimationPhaseContextFlagV1::ConfigBlocking)))){clear("menu/provider blocked");return;}
+    api::references::ReferenceQueryV1 query{};query.referenceFormId=0x14;query.worldGeneration=c.worldGeneration;query.skeletonGeneration=c.skeletonGeneration;query.providerGeneration=c.providerGeneration;
+    api::references::PowerArmorTargetV1 armor{};
+    if(references_->queryPowerArmorTargetV1(client_.owner(),&query,&armor)!=api::Status::Ok||!(armor.flags&static_cast<std::uint32_t>(api::references::TargetDetailFlagV1::PowerArmorClassification))||(armor.flags&static_cast<std::uint32_t>(api::references::TargetDetailFlagV1::PowerArmorActor))){clear("normal hands required");return;}
+    if(c.phase==api::core::AnimationPhaseV1::AfterRock){
+        for(std::size_t i=0;i<targets_.size();++i){auto& t=targets_[i];if(!t.ref||!t.manual)continue;Scene s{&t};s.prepareWrite=true;const auto resolved=native_runtime::guardedInvoke(resolve,&s);
+            if(!resolved.completed||!s.valid||reinterpret_cast<std::uintptr_t>(s.root)!=t.root){t={};if(heldTarget_==static_cast<int>(i)){clearHand(heldHand_);heldHand_=heldTarget_=-1;}continue;}
+            const auto applied=native_runtime::guardedInvoke(write,&s);if(!applied.completed){logger::error("World pose write rejected ref={:08X} stage={}",t.ref,s.stage);t.manual=false;continue;}
+            if(t.profile->kind==world::Kind::Press&&t.progress==0)t.manual=false;
+            if(heldTarget_==static_cast<int>(i))present(heldHand_,t,s,c);
+        }return;
+    }
+    if(lastFrame_==c.frameIndex)return;lastFrame_=c.frameIndex;scanDelay_-=std::clamp(double(c.deltaSeconds),0.,.1);scan();
+    const auto external=externalRef_.exchange(0);for(std::size_t i=0;i<targets_.size();++i){auto& t=targets_[i];if(t.ref&&t.ref==external){t.manual=false;t.pending=false;t.initialized=false;if(heldTarget_==static_cast<int>(i)){clearHand(heldHand_);heldHand_=heldTarget_=-1;}}}
+    const auto rejected=rejectedRef_.exchange(0);for(std::size_t i=0;i<targets_.size();++i){auto& t=targets_[i];if(t.ref&&t.ref==rejected){t.manual=false;t.pending=false;t.initialized=false;if(heldTarget_==static_cast<int>(i)){clearHand(heldHand_);heldHand_=heldTarget_=-1;}}}
+    std::array<bool,2> valid{},pressed{},free{};std::array<std::array<Vec3,6>,2> points{};
+    for(int h=0;h<2;++h){auto& ctl=control_[h];api::hands::HandFrameV1 raw{};api::input::RawWandButtonStateV1 button{};api::grab::HandInteractionStateV1 state{};
+        valid[h]=hands_->getHandFrameV1(client_.owner(),side[h],&raw)==api::Status::Ok&&(raw.flags&1)&&current(raw,c)&&input_->getRawWandButtonStateV1(client_.owner(),side[h],2,&button)==api::Status::Ok&&button.available&&button.sampleAgeMilliseconds<=100;
+        auto frame=valid[h]?read(raw.transform):std::nullopt;valid[h]=frame.has_value();pressed[h]=valid[h]&&button.held&&!ctl.down;ctl.down=valid[h]?bool(button.held):true;
+        free[h]=grab_->getHandInteractionStateV1(client_.owner(),side[h],&state)==api::Status::Ok&&current(state,c)&&(state.flags&1)&&
+            (state.phase==api::grab::HandInteractionPhaseV1::Idle||state.phase==api::grab::HandInteractionPhaseV1::Touching)&&!(state.flags&(static_cast<unsigned>(api::grab::HandInteractionFlagV1::RockGripActive)|static_cast<unsigned>(api::grab::HandInteractionFlagV1::TouchGrab)|static_cast<unsigned>(api::grab::HandInteractionFlagV1::NativeWeaponCarry)));
+        // Contact publications can identify a loaded persistent/exterior object
+        // across a cell boundary without scanning the global reference table.
+        if(valid[h]&&free[h])considerReference(state.targetFormId);
+        if(!valid[h]||!free[h]){clearHand(h);if(heldHand_==h){heldHand_=heldTarget_=-1;}continue;}
+        ctl.raw=*frame;cryo::Grip grip;std::copy(world::authored::profiles[0].fingers.begin(),world::authored::profiles[0].fingers.end(),grip.fingers.begin());if(h)grip=cryo::mirrorGrip(grip);
+        points[h][0]=cryo::point(*frame,cryo::palmPoint(grip));for(int i=1;i<6;++i)points[h][i]=points[h][0];
+        api::hands::PresentedHandPoseV1 pose{};if(hands_->getPresentedHandPoseV1(client_.owner(),side[h],&pose)==api::Status::Ok&&current(pose,c)&&pose.fingerLocalTransformMask==0x7fff){
+            for(int f=0;f<5;++f){Frame tip=*frame;bool ok=true;for(int j=0;j<3;++j){auto local=read(pose.fingerLocalTransforms[f*3+j]);if(!local){ok=false;break;}tip=cryo::compose(tip,*local);}if(ok)points[h][f+1]=cryo::point(tip,{2,0,0});}
+        }
+    }
+    std::array<int,2> closest{-1,-1};std::array<double,2> distance{80,80};std::array<Scene,32> scenes{};std::array<bool,32> admitted{};
+    for(std::size_t i=0;i<targets_.size();++i){auto& t=targets_[i];if(!t.ref)continue;auto& s=scenes[i];s.target=&t;
+        const auto resolved=native_runtime::guardedInvoke(resolve,&s);if(!resolved.completed||!s.valid){
+            if(c.frameIndex>=failureFrame_){logger::warn("World target unavailable profile={} ref={:08X} stage={} fault={:08X}",t.profile->id,t.ref,s.stage,resolved.exceptionCode);failureFrame_=c.frameIndex+90;}
+            t={};continue;}
+        query.referenceFormId=t.ref;api::references::ReferenceInteractionV1 info{};
+        if(references_->queryReferenceInteractionV1(client_.owner(),&query,&info)!=api::Status::Ok||info.activationBlocked||info.furnitureInUse){
+            if(!t.pending||t.profile->kind==world::Kind::Pump)t.manual=false;
+            continue;
+        }
+        if(!t.initialized||t.root!=reinterpret_cast<std::uintptr_t>(s.root)){
+            if(heldTarget_==static_cast<int>(i)){clearHand(heldHand_);heldHand_=heldTarget_=-1;}
+            t.progress=world::fit(*t.profile,std::span(s.locals).first(t.profile->tracks.size()));t.activationOpen=t.progress>.9;t.root=reinterpret_cast<std::uintptr_t>(s.root);t.initialized=true;t.manual=false;logger::info("World target ready profile={} ref={:08X} progress={:.3f}",t.profile->id,t.ref,t.progress);}
+        if(heldTarget_!=static_cast<int>(i)&&valid[0]&&valid[1]&&
+            mechanism::length(s.frame.position-control_[0].raw.position)>500&&mechanism::length(s.frame.position-control_[1].raw.position)>500){t={};continue;}
+        const auto native=static_cast<std::uint32_t>(info.openState);
+        if(t.pending){t.pendingAge+=c.deltaSeconds;if(native==(t.desiredOpen?1u:3u)){t.pending=false;}else if(t.pendingAge>10){logger::warn("World native state wait expired ref={:08X}",t.ref);t.pending=false;t.manual=false;}}
+        else if(t.nativeState&&native!=t.nativeState&&heldTarget_!=static_cast<int>(i)){t.manual=false;t.progress=world::fit(*t.profile,std::span(s.locals).first(t.profile->tracks.size()));}
+        t.nativeState=native;admitted[i]=true;
+        const auto contact=cryo::point(s.frame,world::contact(*t.profile,t.progress));
+        for(int h=0;h<2;++h)if(valid[h]&&free[h]){double d=mechanism::length(points[h][0]-contact);if(t.profile->kind==world::Kind::Press)for(const auto& pt:points[h])d=(std::min)(d,mechanism::length(pt-contact));if(d<distance[h]){distance[h]=d;closest[h]=static_cast<int>(i);}}
+    }
+    if(heldHand_>=0){const int h=heldHand_,i=heldTarget_;auto& t=targets_[i];auto& s=scenes[i];
+        if(!valid[h]||!free[h]||!control_[h].down||!admitted[i]||mechanism::length(points[h][0]-cryo::point(s.frame,world::contact(*t.profile,t.progress)))>32){
+            logger::info("World grip released ref={:08X} progress={:.3f}",t.ref,t.progress);clearHand(h);heldHand_=heldTarget_=-1;
+        }else{auto position=cryo::localPoint(s.frame,points[h][0]);if(!t.pending){t.progress=world::advance(*t.profile,t.progress,position-control_[h].lastInput);moved_|=std::abs(t.progress-grabStart_)>.015;}control_[h].lastInput=position;
+            if(!publish(h,t,cryo::point(s.frame,world::contact(*t.profile,t.progress)),6,c)){clearHand(h);heldHand_=heldTarget_=-1;}
+            else if(t.profile->kind==world::Kind::Grab&&moved_&&!t.pending&&
+                ((t.progress>=.99&&(t.nativeState==3||(t.nativeState==0&&!t.activationOpen)))||
+                 (t.progress<=.01&&(t.nativeState==1||(t.nativeState==0&&t.activationOpen))))){
+                t.desiredOpen=t.progress>=.99;t.activationOpen=t.desiredOpen;t.pending=t.nativeState!=0;t.pendingAge=0;activate(t,t.desiredOpen);}
+        }
+    }
+    std::array<bool,32> pressedTargets{};
+    for(int h=0;h<2;++h){if(h==heldHand_)continue;const int i=closest[h];if(i<0||!valid[h]||!free[h]){clearHand(h);control_[h].pressRef=0;control_[h].press.reset();continue;}
+        auto& t=targets_[i];auto& s=scenes[i];const auto& p=*t.profile;const auto worldContact=cryo::point(s.frame,world::contact(p,t.progress));
+        api::input::HandInputSuppressionStateV1 suppression{};if(input_->getHandInputSuppressionStateV1(client_.owner(),side[h],&suppression)!=api::Status::Ok||(suppression.effectiveFlags&~suppression.callerFlags)){clearHand(h);continue;}
+        if(p.kind==world::Kind::Press){
+            if(closest[1-h]==i&&(distance[1-h]<distance[h]||(distance[1-h]==distance[h]&&h==1))){clearHand(h);control_[h].pressRef=0;control_[h].press.reset();continue;}
+            auto& press=control_[h].press;if(control_[h].pressRef!=t.ref){press.reset();control_[h].pressRef=t.ref;}
+            std::array<Vec3,6> localPoints{};for(std::size_t n=0;n<localPoints.size();++n)localPoints[n]=cryo::localPoint(s.frame,points[h][n]);
+            const auto probe=world::probe(p,localPoints);const bool inside=probe.inside;const auto depth=probe.depth;
+            const bool fire=press.update(inside,depth,p.pressTravel,c.deltaSeconds);const auto previous=t.progress;t.progress=press.progress;t.manual=previous>0||t.progress>0;
+            pressedTargets[i]=true;
+            if(fire){logger::info("World physical press profile={} ref={:08X} hand={}",p.id,t.ref,h);activate(t,true);}
+            const bool pushing=inside&&depth>-.8;
+            if(!publish(h,t,cryo::point(s.frame,world::contact(p,t.progress)),pushing?6:1,c))clearHand(h);
+        }else{
+            control_[h].pressRef=0;control_[h].press.reset();
+            const bool inReach=distance[h]<=p.radius*s.frame.scale&&heldHand_<0&&!t.pending;
+            if(!publish(h,t,worldContact,inReach?3:1,c)){clearHand(h);continue;}
+            if(inReach&&pressed[h]){heldHand_=h;heldTarget_=i;t.manual=true;grabStart_=t.progress;moved_=false;control_[h].lastInput=cryo::localPoint(s.frame,points[h][0]);
+                if(!publish(h,t,worldContact,6,c)){clearHand(h);heldHand_=heldTarget_=-1;continue;}
+                logger::info("World grip acquired profile={} ref={:08X} hand={} distance={:.2f} progress={:.3f}",p.id,t.ref,h,distance[h],t.progress);}
+        }
+    }
+    for(std::size_t i=0;i<targets_.size();++i){auto& t=targets_[i];if(t.ref&&t.manual&&t.profile->kind==world::Kind::Press&&!pressedTargets[i])
+        t.progress=(std::max)(0.,t.progress-std::clamp(double(c.deltaSeconds),0.,.1)*8);}
+}
+}
