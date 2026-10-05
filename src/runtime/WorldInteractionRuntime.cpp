@@ -1,5 +1,6 @@
 #include "WorldInteractionRuntime.h"
 #include "WorldProfileData.h"
+#include "AuthoredScene.h"
 #include "NativeRuntimeGuard.h"
 #include "support/Logger.h"
 #include <Windows.h>
@@ -13,16 +14,12 @@ namespace api=rock::api;
 constexpr api::Hand side[]{api::Hand::Right,api::Hand::Left};
 thread_local bool ownActivation=false;
 bool nativeReady() noexcept {
-    if(!REL::Module::IsVR()||REL::Module::get().version()!=F4SE::RUNTIME_VR_1_2_72)return false;
+    if(!authored_scene::ready())return false;
     struct Entry{std::uintptr_t rva;std::array<unsigned char,6> bytes;};
     constexpr Entry entries[]{
         {0x3F4A60,{0x48,0x89,0x5C,0x24,0x10,0x44}},
         {0x3F49E0,{0x48,0x89,0x5C,0x24,0x08,0x57}},
-        {0x14A5E0,{0x40,0x57,0x48,0x83,0xEC,0x20}},
-        {0x1C18500,{0x48,0x89,0x74,0x24,0x10,0x57}},
-        {0x1C233F0,{0x48,0x8B,0x12,0x33,0xC0,0x48}},
-        {0x1C23740,{0x40,0x53,0x48,0x83,0xEC,0x60}},
-        {0x1C31C10,{0x40,0x53,0x48,0x83,0xEC,0x20}}};
+        {0x14A5E0,{0x40,0x57,0x48,0x83,0xEC,0x20}}};
     for(const auto& e:entries){std::array<unsigned char,6> actual{};if(!native_runtime::guardedCopy(reinterpret_cast<void*>(REL::Module::get().base()+e.rva),actual.data(),actual.size())||actual!=e.bytes){logger::error("World interaction native boundary mismatch RVA={:X}",e.rva);return false;}}
     return true;
 }
@@ -37,29 +34,7 @@ bool samePath(std::string_view a,std::string_view b) noexcept {
     if(a.size()!=b.size())return false;
     for(std::size_t i=0;i<a.size();++i){char c=a[i]=='\\'?'/':a[i];if(c>='A'&&c<='Z')c+=32;if(c!=b[i])return false;}return true;
 }
-std::optional<Frame> read(const RE::NiTransform& t) noexcept {
-    cryo::StoredRotation r{};for(int i=0;i<3;++i)for(int j=0;j<3;++j)r[i*3+j]=t.rotate.entry[i][j];
-    const auto q=cryo::fromNiRotation(r);if(!q)return {};
-    Frame f{{t.translate.x,t.translate.y,t.translate.z},*q,t.scale};return cryo::valid(f)?std::optional{f}:std::nullopt;
-}
-std::optional<Frame> read(const api::Transform& t) noexcept {
-    cryo::StoredRotation r{};std::copy(std::begin(t.rotate),std::end(t.rotate),r.begin());const auto q=cryo::fromNiRotation(r);if(!q)return {};
-    Frame f{{t.translate[0],t.translate[1],t.translate[2]},*q,t.scale};return cryo::valid(f)?std::optional{f}:std::nullopt;
-}
-api::Transform encode(const Frame& f) noexcept {
-    api::Transform t;auto r=cryo::toNiRotation(f.rotation);for(int i=0;i<9;++i)t.rotate[i]=static_cast<float>(r[i]);
-    t.translate[0]=static_cast<float>(f.position.x);t.translate[1]=static_cast<float>(f.position.y);t.translate[2]=static_cast<float>(f.position.z);t.scale=static_cast<float>(f.scale);return t;
-}
-void assign(RE::NiTransform& t,const Frame& f) noexcept {
-    const auto r=cryo::toNiRotation(f.rotation);for(int i=0;i<3;++i)for(int j=0;j<3;++j)t.rotate.entry[i][j]=static_cast<float>(r[i*3+j]);
-    t.translate={static_cast<float>(f.position.x),static_cast<float>(f.position.y),static_cast<float>(f.position.z)};t.scale=static_cast<float>(f.scale);
-}
-RE::NiAVObject* find(RE::NiAVObject* root,std::string_view name) {
-    const auto d=native_runtime::inspectVirtualDispatch(reinterpret_cast<std::uintptr_t>(root),0x31);const auto base=REL::Module::get().base();
-    if(!d.ready()||(d.function!=base+0x1C18500&&d.function!=base+0x1C233F0))return nullptr;
-    using Find=RE::NiAVObject*(*)(RE::NiAVObject*,const RE::BSFixedString&);
-    return reinterpret_cast<Find>(d.function)(root,RE::BSFixedString(name));
-}
+using authored_scene::read;using authored_scene::encode;using authored_scene::assign;using authored_scene::find;
 bool allows(RE::TESObjectREFR* ref,const Profile& p) {
     if(!ref||ref->IsDeleted()||ref->IsDisabled())return false;
     auto* model=ref->GetTESModel();if(!model||!model->GetModel()||!samePath(model->GetModel(),p.model))return false;

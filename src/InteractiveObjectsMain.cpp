@@ -6,6 +6,7 @@
 #include "runtime/Serialization.h"
 #include "runtime/CryopodRuntime.h"
 #include "runtime/WorldInteractionRuntime.h"
+#include "runtime/PowerArmorRuntime.h"
 
 #include <Windows.h>
 
@@ -56,25 +57,31 @@ namespace
             runtime.onRockAvailable();
             rock_interactive_objects::CryopodRuntime::get().connect();
             rock_interactive_objects::WorldInteractionRuntime::get().connect();
+            rock_interactive_objects::PowerArmorRuntime::get().connect();
             break;
         case F4SE::MessagingInterface::kGameDataReady:
             runtime.onGameDataReady();
             rock_interactive_objects::CryopodRuntime::get().dataReady();
             rock_interactive_objects::WorldInteractionRuntime::get().dataReady();
+            rock_interactive_objects::PowerArmorRuntime::get().dataReady();
             break;
         case F4SE::MessagingInterface::kPreLoadGame:
             rock_interactive_objects::WorldInteractionRuntime::get().invalidate();
+            rock_interactive_objects::PowerArmorRuntime::get().invalidate();
             rock_interactive_objects::CryopodRuntime::get().invalidate();
             runtime.onPreLoadGame();
             break;
         case F4SE::MessagingInterface::kPostLoadGame:
             rock_interactive_objects::WorldInteractionRuntime::get().invalidate();
+            rock_interactive_objects::PowerArmorRuntime::get().invalidate();
             rock_interactive_objects::CryopodRuntime::get().invalidate();
             runtime.onGameSessionReady();
             break;
         case F4SE::MessagingInterface::kNewGame:
             rock_interactive_objects::WorldInteractionRuntime::get().invalidate();
+            rock_interactive_objects::PowerArmorRuntime::get().invalidate();
             rock_interactive_objects::CryopodRuntime::get().invalidate();
+            rock_interactive_objects::PowerArmorRuntime::get().revert();
             runtime.onNewGame();
             break;
         default:

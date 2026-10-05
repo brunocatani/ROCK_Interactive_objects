@@ -1,4 +1,5 @@
 #include "runtime/InteractiveObjectRuntime.h"
+#include "runtime/PowerArmorRuntime.h"
 
 #include "mechanism/CuratedCatalog.h"
 #include "support/Logger.h"
@@ -279,6 +280,7 @@ namespace rock_interactive_objects
             type,
             version,
             length)) {
+            if (PowerArmorRuntime::get().loadRecord(serialization, type, version, length)) continue;
             if (type != kStateRecordType) {
                 if (!discardBytes(serialization, length)) {
                     logger::error(

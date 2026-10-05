@@ -1,0 +1,73 @@
+#pragma once
+#include "mechanism/PowerArmorControl.h"
+#include <ROCK/Client.h>
+#include <ROCK/Hands.h>
+#include <ROCK/Input.h>
+#include <ROCK/Grab.h>
+#include <ROCK/Animation.h>
+#include <ROCK/References.h>
+#include <ROCK/TouchV1_1.h>
+#include <atomic>
+
+namespace F4SE { class SerializationInterface; }
+namespace rock_interactive_objects {
+class PowerArmorRuntime final {
+public:
+    static PowerArmorRuntime& get() noexcept;
+    void connect() noexcept;
+    void dataReady() noexcept;
+    void invalidate() noexcept;
+    void revert() noexcept;
+    void save(const F4SE::SerializationInterface*) noexcept;
+    // Called by the existing co-save record dispatcher. Consumes only PAOP.
+    bool loadRecord(const F4SE::SerializationInterface*,std::uint32_t type,std::uint32_t version,std::uint32_t length) noexcept;
+private:
+    using Context=rock::api::core::AnimationPhaseContextV1;
+    struct Target {
+        std::uint32_t ref{};
+        std::uintptr_t root{};
+        power_armor::Wheel wheel;
+        bool manual{}, admitted{};
+    };
+    struct Hand {
+        int target{-1};
+        bool down{true},authored{},visual{},suppressed{};
+        cryo::Frame raw{};
+        cryo::Vec3 contact{}; // In the moving wheel, fixed for this grip.
+    };
+    struct Scene;
+    static void ROCK_CALL callback(const Context*,void*) noexcept;
+    static void resolve(void*) noexcept;
+    static void write(void*) noexcept;
+    void phase(const Context&);
+    void clearHand(int) noexcept;
+    void clear(bool restorePartial) noexcept;
+    void consider(std::uint32_t);
+    void scan();
+    bool allowed(std::uint32_t,const Context&);
+    bool publish(int,const Target&,cryo::Vec3,bool,const Context&);
+    bool present(int,const Scene&,const Context&);
+    bool remembered(std::uint32_t) const noexcept;
+    bool remember(std::uint32_t) noexcept;
+    void forget(std::uint32_t) noexcept;
+    rock::api::Client client_;
+    const rock::api::hands::ApiV1* hands_{};
+    const rock::api::input::ApiV1* input_{};
+    const rock::api::grab::ApiV1* grab_{};
+    const rock::api::animation::ApiV1* animation_{};
+    const rock::api::references::ApiV1* references_{};
+    const rock::api::touch::v1_1::Api* touch_{};
+    std::uint64_t callbackToken_{},seenEpoch_{},lastFrame_{},failureFrame_{};
+    std::atomic_bool ready_{};
+    std::atomic<std::uint64_t> epoch_{1};
+    std::array<std::uint32_t,3> generations_{};
+    std::array<Target,16> targets_{};
+    std::array<Hand,2> control_{};
+    // Value-only co-save bridge. Animation callbacks own scene/drive state;
+    // serialization may read/reset IDs without exposing transient pointers.
+    std::array<std::atomic<std::uint32_t>,256> opened_{};
+    std::uint32_t cell_{};
+    std::size_t scanCursor_{},restoreCursor_{};
+    double scanDelay_{};
+};
+}

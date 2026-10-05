@@ -1,6 +1,7 @@
 #include "runtime/Serialization.h"
 
 #include "runtime/InteractiveObjectRuntime.h"
+#include "runtime/PowerArmorRuntime.h"
 #include "support/Logger.h"
 
 namespace rock_interactive_objects::serialization
@@ -36,6 +37,7 @@ namespace rock_interactive_objects::serialization
             try {
                 InteractiveObjectRuntime::get().
                     onSerializationSave(serialization);
+                PowerArmorRuntime::get().save(serialization);
             } catch (const std::exception& error) {
                 logger::error(
                     "Serialization save boundary failed: {}.",
@@ -50,6 +52,7 @@ namespace rock_interactive_objects::serialization
             const F4SE::SerializationInterface*
                 serialization) noexcept
         {
+            PowerArmorRuntime::get().revert();
             try {
                 InteractiveObjectRuntime::get().
                     onSerializationLoad(serialization);
@@ -70,6 +73,7 @@ namespace rock_interactive_objects::serialization
         void F4SEAPI revertCallback(
             const F4SE::SerializationInterface*) noexcept
         {
+            PowerArmorRuntime::get().revert();
             try {
                 InteractiveObjectRuntime::get().
                     onSerializationRevert();
