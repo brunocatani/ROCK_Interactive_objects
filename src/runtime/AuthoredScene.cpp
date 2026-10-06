@@ -21,10 +21,10 @@ void assign(RE::NiTransform& t,const Frame& f) noexcept {
     t.translate={static_cast<float>(f.position.x),static_cast<float>(f.position.y),static_cast<float>(f.position.z)};t.scale=static_cast<float>(f.scale);
 }
 RE::NiAVObject* find(RE::NiAVObject* root,std::string_view name) {
-    const auto d=native_runtime::inspectVirtualDispatch(reinterpret_cast<std::uintptr_t>(root),0x31);const auto base=REL::Module::get().base();
-    if(!d.ready()||(d.function!=base+0x1C18500&&d.function!=base+0x1C233F0))return nullptr;
+    const auto function=native_runtime::readVirtualSlot(reinterpret_cast<std::uintptr_t>(root),0x31);const auto base=REL::Module::get().base();
+    if(function!=base+0x1C18500&&function!=base+0x1C233F0)return nullptr;
     using Find=RE::NiAVObject*(*)(RE::NiAVObject*,const RE::BSFixedString&);
-    return reinterpret_cast<Find>(d.function)(root,RE::BSFixedString(name));
+    return reinterpret_cast<Find>(function)(root,RE::BSFixedString(name));
 }
 bool ready() noexcept {
     if(!REL::Module::IsVR()||REL::Module::get().version()!=F4SE::RUNTIME_VR_1_2_72)return false;

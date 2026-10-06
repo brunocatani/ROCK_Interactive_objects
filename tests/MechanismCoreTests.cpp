@@ -1146,7 +1146,15 @@ namespace
                 inspection.function == virtualTable[4],
             "native runtime guard accepts an executable virtual target");
 
+        check(native_runtime::readVirtualSlot(objectAddress,4)==virtualTable[4],
+            "hot-path slot read preserves the exact qualified entry");
+        check(native_runtime::readVirtualSlot(0,4)==0 &&
+            native_runtime::readVirtualSlot(1,4)==0 &&
+            native_runtime::readVirtualSlot(objectAddress,0x101)==0,
+            "hot-path slot read rejects invalid objects and oversized slots");
         virtualTable[4] = objectAddress;
+        check(native_runtime::readVirtualSlot(objectAddress,4)==objectAddress,
+            "slot read remains data-only; caller must match a qualified target");
         inspection =
             native_runtime::inspectVirtualDispatch(
                 objectAddress,
@@ -1173,6 +1181,8 @@ namespace
                     MissingVirtualTable,
             "native runtime guard rejects an implausible virtual table");
 
+        check(native_runtime::readVirtualSlot(objectAddress,4)==0,
+            "hot-path slot read rejects an invalid table");
         std::uintptr_t copiedValue = 0;
         check(
             !native_runtime::guardedCopy(

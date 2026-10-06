@@ -6,6 +6,7 @@
 #include <Windows.h>
 #include <algorithm>
 #include <cstring>
+#include <chrono>
 
 namespace rock_interactive_objects {
 namespace {
@@ -45,6 +46,7 @@ struct PowerArmorRuntime::Scene {
     Frame closedWheel{},liveWheel{};
     std::array<RE::NiAVObject*,768> nodes{};
     std::array<std::int16_t,768> binding{};
+    std::array<bool,768> updateWorld{};
     std::size_t count{};
     bool valid{},prepareWrite{},restore{};
     int stage{};
@@ -62,23 +64,23 @@ void PowerArmorRuntime::resolve(void* value) noexcept {
     s.stage=3;s.nodes[s.count++]=s.root;s.binding.fill(-1);
     std::array<bool,100> matched{};const auto base=REL::Module::get().base();
     for(std::size_t i=0;i<s.count;++i){auto* node=s.nodes[i];
-        const auto lookup=native_runtime::inspectVirtualDispatch(reinterpret_cast<std::uintptr_t>(node),0x31);
-        const auto update=native_runtime::inspectVirtualDispatch(reinterpret_cast<std::uintptr_t>(node),0x37);
-        if(!lookup.ready()||!update.ready())return;
+        const auto lookup=native_runtime::readVirtualSlot(reinterpret_cast<std::uintptr_t>(node),0x31);
+        const auto update=native_runtime::readVirtualSlot(reinterpret_cast<std::uintptr_t>(node),0x37);
+        if(!lookup||!update)return;
+        s.updateWorld[i]=update==base+0x1C23740||update==base+0x1C31C10;
         if(node->name.c_str()&&node->parent&&node->parent->name.c_str())for(std::size_t b=0;b<profile.bones.size();++b){
             const auto& track=profile.bones[b];
             if(_stricmp(node->name.c_str(),track.name.data())||_stricmp(node->parent->name.c_str(),track.parent.data()))continue;
-            if(update.function!=base+0x1C23740||!read(node->local))return;
+            if(update!=base+0x1C23740||!read(node->local))return;
             s.binding[i]=static_cast<std::int16_t>(b);matched[b]=true;break;
         }
-        if(lookup.function==base+0x1C18500){
+        if(lookup==base+0x1C18500){
             // VR NiNode::RuntimeData is qualified by the existing world-object
             // service. Attached armor is traversed too, including skin meshes.
             const auto& children=reinterpret_cast<RE::NiNode*>(node)->GetRuntimeData().children;
             if(children.size()>s.nodes.size())return;
             for(const auto& child:children)if(child){
                 if(s.count==s.nodes.size()||child->parent!=node)return;
-                if(std::find(s.nodes.begin(),s.nodes.begin()+s.count,child.get())!=s.nodes.begin()+s.count)return;
                 s.nodes[s.count++]=child.get();
             }
         }
@@ -97,11 +99,8 @@ void PowerArmorRuntime::write(void* value) noexcept {
             if(b.name=="Wheel")assign(s.nodes[i]->local,s.restore?b.closed:pa::wheelLocal(b,drive.angle()));
         }else assign(s.nodes[i]->local,world::sample(b.opening,drive.opening()));
     }
-    const auto base=REL::Module::get().base();
-    for(std::size_t i=1;i<s.count;++i){auto* node=s.nodes[i];
-        const auto d=native_runtime::inspectVirtualDispatch(reinterpret_cast<std::uintptr_t>(node),0x37);
-        if(d.ready()&&(d.function==base+0x1C23740||d.function==base+0x1C31C10))node->UpdateWorldData(nullptr);
-    }
+    // The same callback already qualified these targets during resolve.
+    for(std::size_t i=1;i<s.count;++i)if(s.updateWorld[i])s.nodes[i]->UpdateWorldData(nullptr);
 }
 PowerArmorRuntime& PowerArmorRuntime::get() noexcept {static PowerArmorRuntime runtime;return runtime;}
 void PowerArmorRuntime::connect() noexcept {
@@ -209,12 +208,18 @@ void PowerArmorRuntime::phase(const Context& c) {
     if(c.phase==api::core::AnimationPhaseV1::AfterRock){
         for(std::size_t i=0;i<targets_.size();++i){auto& t=targets_[i];if(!t.ref||!t.manual||!t.admitted)continue;
             if(!allowed(t.ref,c)){forget(t.ref);t.manual=false;for(int h=0;h<2;++h)if(control_[h].target==int(i))clearHand(h);continue;}
+            const auto started=std::chrono::steady_clock::now();
             Scene s{&t};s.prepareWrite=true;const auto resolved=native_runtime::guardedInvoke(resolve,&s);
             if(!resolved.completed||!s.valid||reinterpret_cast<std::uintptr_t>(s.root)!=t.root){
                 if(c.frameIndex>=failureFrame_){logger::warn("Power armor source binding rejected ref={:08X} stage={} fault={:08X}",t.ref,s.stage,resolved.exceptionCode);failureFrame_=c.frameIndex+180;}
                 for(int h=0;h<2;++h)if(control_[h].target==int(i))clearHand(h);t.manual=false;continue;}
             const auto applied=native_runtime::guardedInvoke(write,&s);
             if(!applied.completed){logger::error("Power armor pose write failed ref={:08X} fault={:08X}",t.ref,applied.exceptionCode);t.manual=false;for(int h=0;h<2;++h)if(control_[h].target==int(i))clearHand(h);continue;}
+            const auto micros=std::chrono::duration<double,std::micro>(std::chrono::steady_clock::now()-started).count();
+            t.poseMicros+=micros;t.peakPoseMicros=(std::max)(t.peakPoseMicros,micros);++t.poseSamples;
+            if(t.poseSamples==300){logger::info("Power armor pose cost ref={:08X} nodes={} bones={} phase={} meanUs={:.1f} peakUs={:.1f}",
+                t.ref,s.count,profile.bones.size(),static_cast<unsigned>(t.wheel.phase()),t.poseMicros/t.poseSamples,t.peakPoseMicros);
+                t.poseSamples=0;t.poseMicros=t.peakPoseMicros=0;}
             for(int h=0;h<2;++h)if(control_[h].target==int(i)&&!present(h,s,c))clearHand(h);
         }return;
     }

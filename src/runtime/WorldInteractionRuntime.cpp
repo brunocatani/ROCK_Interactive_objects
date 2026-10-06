@@ -56,6 +56,7 @@ struct WorldInteractionRuntime::Scene {
     std::array<RE::NiAVObject*,4> tracks{};
     std::array<Frame,4> locals{};
     std::array<RE::NiAVObject*,128> nodes{};std::size_t count{};
+    std::array<bool,128> updateWorld{};
     bool valid{},prepareWrite{};int stage{};
 };
 void WorldInteractionRuntime::resolve(void* data) noexcept {
@@ -65,8 +66,8 @@ void WorldInteractionRuntime::resolve(void* data) noexcept {
     const auto base=REL::Module::get().base();
     for(std::size_t i=0;i<p.tracks.size();++i){s.stage=10+static_cast<int>(i);auto* n=find(s.root,p.tracks[i].name);if(!n)return;
         const auto f=read(n->local);if(!f)return;
-        const auto d=native_runtime::inspectVirtualDispatch(reinterpret_cast<std::uintptr_t>(n),0x37);
-        if(!d.ready()||(d.function!=base+0x1C23740&&d.function!=base+0x1C31C10))return;
+        const auto d=native_runtime::readVirtualSlot(reinterpret_cast<std::uintptr_t>(n),0x37);
+        if(d!=base+0x1C23740&&d!=base+0x1C31C10)return;
         s.locals[i]=*f;s.tracks[i]=n;}
     if(!s.prepareWrite){s.stage=30;s.valid=true;return;}
     // Only scenes receiving a pose need a hierarchy walk. Nearby hover/press
@@ -75,9 +76,11 @@ void WorldInteractionRuntime::resolve(void* data) noexcept {
     // implementation identifies NiNode's runtime children (VR +160).
     s.nodes[s.count++]=s.root;
     for(std::size_t i=0;i<s.count;++i){auto* n=s.nodes[i];s.stage=20;
-        const auto dispatch=native_runtime::inspectVirtualDispatch(reinterpret_cast<std::uintptr_t>(n),0x31);
-        if(!dispatch.ready())return;
-        if(dispatch.function==base+0x1C18500){const auto& children=reinterpret_cast<RE::NiNode*>(n)->GetRuntimeData().children;
+        const auto dispatch=native_runtime::readVirtualSlot(reinterpret_cast<std::uintptr_t>(n),0x31);
+        if(!dispatch)return;
+        const auto update=native_runtime::readVirtualSlot(reinterpret_cast<std::uintptr_t>(n),0x37);
+        s.updateWorld[i]=update==base+0x1C23740||update==base+0x1C31C10;
+        if(dispatch==base+0x1C18500){const auto& children=reinterpret_cast<RE::NiNode*>(n)->GetRuntimeData().children;
             if(children.size()>128)return;
             for(const auto& child:children)if(child){if(s.count==s.nodes.size()||child->parent!=n)return;s.nodes[s.count++]=child.get();}}
     }
@@ -86,13 +89,8 @@ void WorldInteractionRuntime::resolve(void* data) noexcept {
 void WorldInteractionRuntime::write(void* data) noexcept {
     auto& s=*static_cast<Scene*>(data);const auto& p=*s.target->profile;
     for(std::size_t i=0;i<p.tracks.size();++i)assign(s.tracks[i]->local,world::sample(p.tracks[i].samples,s.target->progress));
-    const auto base=REL::Module::get().base();
-    for(std::size_t i=0;i<s.count;++i){auto* n=s.nodes[i];if(n==s.root)continue;
-        const auto d=native_runtime::inspectVirtualDispatch(reinterpret_cast<std::uintptr_t>(n),0x37);
-        // Source controllers are not ticked here. Particle systems remain
-        // native; only the verified node/geometry world updates are invoked.
-        if(d.ready()&&(d.function==base+0x1C23740||d.function==base+0x1C31C10))n->UpdateWorldData(nullptr);
-    }
+    // Resolve already qualified the update targets for this callback.
+    for(std::size_t i=1;i<s.count;++i)if(s.updateWorld[i])s.nodes[i]->UpdateWorldData(nullptr);
 }
 WorldInteractionRuntime& WorldInteractionRuntime::get() noexcept {static WorldInteractionRuntime service;return service;}
 void WorldInteractionRuntime::connect() noexcept {

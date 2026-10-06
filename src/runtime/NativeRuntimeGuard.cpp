@@ -183,6 +183,16 @@ namespace rock_interactive_objects::native_runtime
         return result;
     }
 
+    std::uintptr_t readVirtualSlot(std::uintptr_t object,std::size_t slot) noexcept
+    {
+        std::uintptr_t table{}, function{};
+        if (!plausibleAddress(object) || slot > 0x100 ||
+            !guardedCopy(reinterpret_cast<const void*>(object), &table, sizeof(table)) ||
+            !plausibleAddress(table) || table > (std::numeric_limits<std::uintptr_t>::max)() - slot * sizeof(void*) ||
+            !guardedCopy(reinterpret_cast<const void*>(table + slot * sizeof(void*)), &function, sizeof(function))) return 0;
+        return function;
+    }
+
     const char* toString(
         const SceneReadStage stage) noexcept
     {

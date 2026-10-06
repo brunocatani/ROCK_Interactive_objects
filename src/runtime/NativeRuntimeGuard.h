@@ -75,6 +75,12 @@ namespace rock_interactive_objects::native_runtime
         std::uintptr_t object,
         std::size_t slotIndex) noexcept;
 
+    // Read only. This does NOT authorize calling an arbitrary result. Hot-path
+    // callers must compare it with an already qualified native entry address.
+    // Unlike inspectVirtualDispatch, this performs no VirtualQuery syscall.
+    [[nodiscard]] std::uintptr_t readVirtualSlot(
+        std::uintptr_t object, std::size_t slotIndex) noexcept;
+
     [[nodiscard]] const char* toString(
         SceneReadStage stage) noexcept;
     [[nodiscard]] const char* toString(

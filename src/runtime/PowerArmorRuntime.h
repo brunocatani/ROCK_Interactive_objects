@@ -28,6 +28,8 @@ private:
         std::uintptr_t root{};
         power_armor::Wheel wheel;
         bool manual{}, admitted{};
+        double poseMicros{},peakPoseMicros{};
+        std::uint32_t poseSamples{};
     };
     struct Hand {
         int target{-1};
