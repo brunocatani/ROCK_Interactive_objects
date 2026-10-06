@@ -8,11 +8,13 @@ struct Bone {
     Frame closed;
     std::span<const Frame> opening;
 };
+struct CollisionBinding { std::string_view node; Frame closedInRoot; };
 struct Profile {
     std::string_view model, clipHash;
     std::span<const Bone> bones;
     std::span<const Frame> fingers;
     double travel{}, openingSeconds{}, rimRadius{}, rimDepth{};
+    std::span<const CollisionBinding> collisionBindings;
 };
 enum class Phase { Turning, Opening, Open };
 class Wheel final {
@@ -38,4 +40,6 @@ private:
 [[nodiscard]] Frame wheelLocal(const Bone&,double angle) noexcept;
 [[nodiscard]] Frame hand(const Profile&,const Frame& liveWheel,Vec3 contact,bool left,double handScale) noexcept;
 [[nodiscard]] cryo::Grip grip(const Profile&,bool left) noexcept;
+[[nodiscard]] Frame collisionChild(const Frame& bodyWorld,const Frame& rootWorld,const Frame& closedBoneInRoot,
+    const Frame& liveBoneWorld,const Frame& originalChildInBody) noexcept;
 }

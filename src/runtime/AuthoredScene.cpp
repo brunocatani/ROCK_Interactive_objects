@@ -33,9 +33,20 @@ bool ready() noexcept {
         {0x1C18500,{0x48,0x89,0x74,0x24,0x10,0x57}},
         {0x1C233F0,{0x48,0x8B,0x12,0x33,0xC0,0x48}},
         {0x1C23740,{0x40,0x53,0x48,0x83,0xEC,0x60}},
+        {0x1E09890,{0x40,0x55,0x56,0x41,0x54,0x41}},
         {0x1C31C10,{0x40,0x53,0x48,0x83,0xEC,0x20}}};
     for(const auto& e:entries){std::array<unsigned char,6> actual{};
         if(!native_runtime::guardedCopy(reinterpret_cast<void*>(REL::Module::get().base()+e.rva),actual.data(),actual.size())||actual!=e.bytes){logger::error("Authored scene boundary mismatch RVA={:X}",e.rva);return false;}}
     return true;
+}
+bool supportsCollisionUpdate(RE::NiAVObject* node) noexcept {
+    if(!node||!node->collisionObject)return true;
+    // VR NiAVObject 1C23740 dispatches collision slot 2B; NPC wrapper
+    // constructor 1E07710 installs the table containing 1E09890 there.
+    return native_runtime::readVirtualSlot(reinterpret_cast<std::uintptr_t>(node->collisionObject.get()),0x2B)==REL::Offset(0x1E09890).address();
+}
+void updateWorldAndCollision(RE::NiAVObject* node) noexcept {
+    RE::NiUpdateData update{};
+    node->UpdateWorldData(&update);
 }
 }

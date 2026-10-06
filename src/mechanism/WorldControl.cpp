@@ -57,6 +57,23 @@ double fit(const Profile& p,std::span<const Frame> locals) noexcept {
     }if(error<best){best=error;progress=double(s)/(count-1);}}
     return progress;
 }
+double push(const Profile& p,double progress,Vec3 contactPoint,Vec3 delta) noexcept {
+    if(p.pushFrames.size()<2||!isFinite(contactPoint)||!isFinite(delta))return progress;
+    // A measured panel contact follows the panel's source path. Handle twists
+    // and safe-wheel unlatching never manufacture panel motion on their own.
+    const auto local=cryo::localPoint(sample(p.pushFrames,progress),contactPoint);
+    const auto target=contactPoint+delta;
+    double best=lengthSquared(delta),answer=progress;
+    const int count=static_cast<int>(p.pushFrames.size()-1),center=int(progress*count);
+    for(int i=(std::max)(0,center-8);i<(std::min)(count,center+9);++i){
+        const auto a=cryo::point(p.pushFrames[i],local),b=cryo::point(p.pushFrames[i+1],local),d=b-a;
+        if(lengthSquared(d)<1e-9)continue;
+        const auto u=std::clamp(dot(target-a,d)/lengthSquared(d),0.,1.);
+        const auto distance=lengthSquared(target-(a+d*u));
+        if(distance<best){best=distance;answer=(i+u)/count;}
+    }
+    return answer;
+}
 PressProbe probe(const Profile& p,std::span<const Vec3> points) noexcept {
     const auto origin=contact(p,0);PressProbe result{};
     double nearest=std::numeric_limits<double>::infinity(),nearestInside=nearest;

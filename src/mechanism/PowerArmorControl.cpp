@@ -54,6 +54,11 @@ cryo::Grip grip(const Profile& p,bool left) noexcept {
     cryo::Grip result;std::copy(p.fingers.begin(),p.fingers.end(),result.fingers.begin());
     return left?cryo::mirrorGrip(result):result;
 }
+Frame collisionChild(const Frame& body,const Frame& root,const Frame& closedBone,const Frame& liveBone,const Frame& child) noexcept {
+    const auto closed=cryo::compose(root,closedBone);
+    const auto delta=cryo::compose(liveBone,world::inverse(closed));
+    return cryo::compose(world::inverse(body),cryo::compose(delta,cryo::compose(body,child)));
+}
 Frame hand(const Profile& p,const Frame& wheel,Vec3 contact,bool left,double scale) noexcept {
     const double around=std::atan2(contact.z,contact.y)-std::numbers::pi/2;
     Quat rotation{-.5,-.5,-.5,.5};

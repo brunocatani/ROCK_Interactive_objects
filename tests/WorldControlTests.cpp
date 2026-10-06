@@ -7,6 +7,12 @@ namespace c=rock_interactive_objects::cryo;
 namespace m=rock_interactive_objects::mechanism;
 void check(bool ok,const char* text){if(!ok)throw std::runtime_error(text);}
 int main(){try{
+    std::array<w::Frame,3> panel{{{{0,0,0},{},1},{{0,5,0},{},1},{{0,10,0},{},1}}};
+    w::Profile sliding;sliding.pushFrames=panel;
+    check(std::abs(w::push(sliding,.3,{50,3,90},{0,2,0})-.5)<1e-7,"panel contact did not push a partial door");
+    check(std::abs(w::push(sliding,.7,{-50,7,5},{0,-2,0})-.5)<1e-7,"opposite-side contact did not close a partial door");
+    check(std::abs(w::push(sliding,.5,{10,5,30},{3,0,0})-.5)<1e-7,"tangential contact invented door travel");
+    sliding.pushFrames={};check(w::push(sliding,.4,{},{0,10,0})==.4,"missing collision path advanced a door");
     w::Press press;
     check(!press.update(true,2,1,.01),"spawn inside activated button");
     check(!press.update(false,2,1,.01),"side/back entry activated button");
@@ -22,7 +28,7 @@ int main(){try{
     check(press.progress==0,"unheld button did not spring back");
     const w::Frame root{{100,-200,40},m::fromUnitAxisAngle({0,0,1},1.2),1.7};
     for(const auto& p:w::authored::profiles){
-        check(!p.tracks.empty()&&p.fingers.size()==15&&p.contactFrames.size()==81,"bad compiled profile");
+        check(!p.tracks.empty()&&p.fingers.size()==15&&p.contactFrames.size()==81&&p.pushFrames.size()==(p.kind==w::Kind::Grab?81:0),"bad compiled profile");
         for(const auto& track:p.tracks){check(track.samples.size()==81,"partial track");for(const auto& f:track.samples)check(c::valid(f),"invalid source frame");}
         for(bool left:{false,true})for(double progress:{0.,.3,.7,1.}){
             c::Grip grip;std::copy(p.fingers.begin(),p.fingers.end(),grip.fingers.begin());if(left)grip=c::mirrorGrip(grip);

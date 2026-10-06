@@ -93,7 +93,7 @@ def capture(spec):
         if len(mapping)==1:spec['part']=next(iter(mapping.values()))
         if spec['part'] not in dest_names:raise ValueError((spec['id'],'missing part',spec['part']))
     tracks={mapping[t]:[] for t in targets}
-    contacts=[]
+    contacts=[];panels=[]
     for pose in poses:
         byname={n['name']:n for n in pose['nodes']};overrides={}
         for source_name,dest_name in mapping.items():
@@ -107,6 +107,8 @@ def capture(spec):
             return compose(world(path.rsplit('/',1)[0]),local) if '/' in path else local
         root_path=dest_names[spec['part']]['path'].split('/')[0]
         contacts.append(compose(inverse(world(root_path)),world(dest_names[spec['part']]['path'])))
+        panel=next((name for name in ['b_Door','B_Hatch','Door','B_DOOR'] if name in dest_names),spec['part'])
+        panels.append(compose(inverse(world(root_path)),world(dest_names[panel]['path'])))
     # Buttons and pumps use only the outward -> deepest stroke, then physical
     # reversal evaluates the same source motion backwards, not the return timer.
     end=120
@@ -121,13 +123,13 @@ def capture(spec):
             x=i*end/80;j=int(x);a=values[j];b=values[min(j+1,end)];t=x-j
             result.append({'position':[u+(v-u)*t for u,v in zip(a['position'],b['position'])],'rotation':slerp(a['rotation'],b['rotation'],t),'scale':a['scale']+(b['scale']-a['scale'])*t})
         return result
-    contacts=resample(contacts);tracks={n:resample(v) for n,v in tracks.items()}
+    contacts=resample(contacts);panels=resample(panels);tracks={n:resample(v) for n,v in tracks.items()}
     p0=compose(contacts[0],{'position':spec['contact'],'rotation':[0,0,0,1],'scale':1})['position']
     p1=compose(contacts[-1],{'position':spec['contact'],'rotation':[0,0,0,1],'scale':1})['position']
     displacement=[b-a for a,b in zip(p0,p1)];length=math.sqrt(sum(v*v for v in displacement))
     return dict(id=spec['id'],model=spec['model'],sourceHash=destination['sha256'],motionSource=source,motionHash=state['sha256'],clip=clip['name'],
         kind=spec['kind'],bases=[r['formId'] for r in destination['records'] if r['type'] in ['DOOR','CONT','ACTI'] or (spec['kind']=='Pump' and r['type']=='FURN')],
-        tracks=tracks,contactFrames=contacts,contact=spec['contact'],handRotation=spec['rotation'],curl=spec['curl'],radius=spec['radius'],pressRadius=spec['pressRadius'],
+        tracks=tracks,pushNode=panel if spec['kind']=='Grab' else '',pushFrames=panels if spec['kind']=='Grab' else [],contactFrames=contacts,contact=spec['contact'],handRotation=spec['rotation'],curl=spec['curl'],radius=spec['radius'],pressRadius=spec['pressRadius'],
         pressAxis=[v/length for v in displacement] if length>1e-6 else [0,1,0],pressTravel=length if spec['kind']=='Press' else 1,
         review='draft',sourceDuration=clip['stop']-clip['start'],sampleEndFraction=end/120)
 

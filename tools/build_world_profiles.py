@@ -25,10 +25,10 @@ for i,p in enumerate(data['profiles']):
     if not p['bases']:continue
     assert p['id'] not in seen;seen.add(p['id'])
     assert p['kind'] in ('Grab','Press','Pump') and 0<p['radius']<=16 and 0<p['pressRadius']<=16
-    assert len(p['tracks'])<=4 and len(p['fingers'])==15 and len(p['sourceHash'])==64
+    assert len(p['tracks'])<=4 and len(p['fingers'])==15
     prefix=f'p{i}'
     def frames(name,values):
-        assert len(values) in (15,81)
+        assert len(values) in (0,15,81)
         lines.append(f'inline constexpr std::array<Frame,{len(values)}> {name}{{{{'+','.join(map(frame,values))+'}};')
     tracknames=[]
     for ti,(name,values) in enumerate(p['tracks'].items()):
@@ -36,8 +36,9 @@ for i,p in enumerate(data['profiles']):
         array=f'{prefix}t{ti}';frames(array,values);tracknames.append('{'+json.dumps(name)+','+array+'}')
     lines.append(f'inline constexpr std::array<Track,{len(tracknames)}> {prefix}tracks{{{{'+','.join(tracknames)+'}};')
     frames(prefix+'contact',p['contactFrames']);frames(prefix+'fingers',p['fingers'])
+    frames(prefix+'push',p['pushFrames'])
     lines.append(f'inline constexpr std::array<std::uint32_t,{len(p["bases"])}> {prefix}bases{{'+','.join('0x'+b for b in p['bases'])+'};')
-    profiles.append('{'+','.join([json.dumps(p['id']),json.dumps(p['model']),json.dumps(p['sourceHash']),'Kind::'+p['kind'],prefix+'bases',prefix+'tracks',prefix+'contact',vector(p['contact']),rotation(p['handRotation']),number(p['radius']),number(p['pressRadius']),vector(p['pressAxis']),number(p['pressTravel']),prefix+'fingers'])+'}')
+    profiles.append('{'+','.join([json.dumps(p['id']),json.dumps(p['model']),json.dumps(p.get('sourceHash','')),'Kind::'+p['kind'],prefix+'bases',prefix+'tracks',prefix+'contact',vector(p['contact']),rotation(p['handRotation']),number(p['radius']),number(p['pressRadius']),vector(p['pressAxis']),number(p['pressTravel']),prefix+'fingers',prefix+'push',json.dumps(p['pushNode'])])+'}')
 lines.append(f'inline constexpr std::array<Profile,{len(profiles)}> profiles{{{{'+','.join(profiles)+'}};\n}')
 text='\n'.join(lines)+'\n';output.parent.mkdir(parents=True,exist_ok=True)
 if not output.exists() or output.read_text()!=text:output.write_text(text,encoding='utf-8')

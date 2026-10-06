@@ -1,5 +1,6 @@
 #pragma once
 #include "mechanism/PowerArmorControl.h"
+#include "PowerArmorCollision.h"
 #include <ROCK/Client.h>
 #include <ROCK/Hands.h>
 #include <ROCK/Input.h>
@@ -7,6 +8,7 @@
 #include <ROCK/Animation.h>
 #include <ROCK/References.h>
 #include <ROCK/TouchV1_1.h>
+#include <ROCK/Collision.h>
 #include <atomic>
 
 namespace F4SE { class SerializationInterface; }
@@ -25,11 +27,13 @@ private:
     using Context=rock::api::core::AnimationPhaseContextV1;
     struct Target {
         std::uint32_t ref{};
+        std::uint32_t classifiedBase{};
         std::uintptr_t root{};
         power_armor::Wheel wheel;
         bool manual{}, admitted{};
         double poseMicros{},peakPoseMicros{};
         std::uint32_t poseSamples{};
+        std::unique_ptr<PowerArmorCollision> collision;
     };
     struct Hand {
         int target{-1};
@@ -46,7 +50,7 @@ private:
     void clear(bool restorePartial) noexcept;
     void consider(std::uint32_t);
     void scan();
-    bool allowed(std::uint32_t,const Context&);
+    bool allowed(Target&,const Context&);
     bool publish(int,const Target&,cryo::Vec3,bool,const Context&);
     bool present(int,const Scene&,const Context&);
     bool remembered(std::uint32_t) const noexcept;
@@ -58,6 +62,7 @@ private:
     const rock::api::grab::ApiV1* grab_{};
     const rock::api::animation::ApiV1* animation_{};
     const rock::api::references::ApiV1* references_{};
+    const rock::api::collision::ApiV1* collisionApi_{};
     const rock::api::touch::v1_1::Api* touch_{};
     std::uint64_t callbackToken_{},seenEpoch_{},lastFrame_{},failureFrame_{};
     std::atomic_bool ready_{};

@@ -46,6 +46,13 @@ def main():
         clip='meshes/furniture/powerarmor/animations/enterfromstand.hkx',clipHash=clip['clipHash'],skeletonHash=clip['skeletonHash'],
         humanGripHash=human['clipHash'],sourceStart=1.,sourceStop=2.8,
         wheelTravel=travel,rimRadius=7.,rimDepth=4.,fingers=fingers,bones=bones)
+    closed_world=[]
+    from author_world_profiles import compose
+    for b,f in zip(clip['bones'],clip['frames'][0]['locals']):
+        f=frame(f);closed_world.append(compose(closed_world[b['parent']],f) if b['parent']>=0 else f)
+    names=[b['name'] for b in clip['bones']]
+    collision_nodes=['LLeg_Foot','RLeg_Foot','LLeg_Calf_Armor2','RLeg_Calf_Armor2','RLeg_Thigh_Armor','LLeg_Thigh_Armor','LArm_Hand','RArm_Hand','LArm_ForeArm_Armor','L_Pauldron','LArm_UpperArm_Armor','RArm_ForeArm_Armor','RArm_UpperArm_Armor','R_Pauldron','Helmet_Armor','Tank_Armor','Chest']
+    result['collisionBindings']=[dict(node=n,closedInRoot=closed_world[names.index(n)]) for n in collision_nodes]
     (ROOT/'data/power-armor-wheel.json').write_text(json.dumps(result,indent=2)+'\n')
     print(f'Authored {len(bones)} bones, 55 source frames; wheel {math.degrees(travel):.4f} degrees')
 

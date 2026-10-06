@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 4.2)
 
 set(NAME "ROCK_Interactive_objects")
 set(FRIENDLY_NAME "ROCK Interactive Objects")
-set(VERSION 0.4.1)
+set(VERSION 0.5.0)
 
 set(ROOT_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
 set(SOURCE_DIR "${ROOT_DIR}/src")
@@ -149,6 +149,8 @@ target_compile_options(ROCKInteractiveObjectsRuntimeSupport PRIVATE
 )
 
 add_library(${PROJECT_NAME} SHARED
+  "${SOURCE_DIR}/runtime/PowerArmorCollision.cpp"
+  "${SOURCE_DIR}/runtime/PowerArmorCollision.h"
   "${SOURCE_DIR}/runtime/AuthoredScene.cpp"
   "${SOURCE_DIR}/runtime/AuthoredScene.h"
   "${SOURCE_DIR}/runtime/PowerArmorRuntime.cpp"

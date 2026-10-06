@@ -2,6 +2,7 @@
 #include "WorldProfileData.h"
 #include "AuthoredScene.h"
 #include "NativeRuntimeGuard.h"
+#include "NativeCollisionResolver.h"
 #include "support/Logger.h"
 #include <Windows.h>
 #include <algorithm>
@@ -57,6 +58,7 @@ struct WorldInteractionRuntime::Scene {
     std::array<Frame,4> locals{};
     std::array<RE::NiAVObject*,128> nodes{};std::size_t count{};
     std::array<bool,128> updateWorld{};
+    std::uint32_t pushBody{native_physics::kInvalidBodyId};
     bool valid{},prepareWrite{};int stage{};
 };
 void WorldInteractionRuntime::resolve(void* data) noexcept {
@@ -69,7 +71,17 @@ void WorldInteractionRuntime::resolve(void* data) noexcept {
         const auto d=native_runtime::readVirtualSlot(reinterpret_cast<std::uintptr_t>(n),0x37);
         if(d!=base+0x1C23740&&d!=base+0x1C31C10)return;
         s.locals[i]=*f;s.tracks[i]=n;}
-    if(!s.prepareWrite){s.stage=30;s.valid=true;return;}
+    if(!s.prepareWrite){
+        // Contact with a stationary cabinet/frame must not move its door.
+        // Resolve the moving panel's own native body before accepting a push.
+        for(std::size_t i=0;i<p.tracks.size();++i)if(p.tracks[i].name==p.pushNode&&s.tracks[i]->collisionObject){
+            auto* cell=s.ref->GetParentCell();auto* bhk=cell?cell->GetbhkWorld():nullptr;
+            const auto world=native_physics::resolveHknpWorld(reinterpret_cast<std::uintptr_t>(bhk));
+            const auto body=native_physics::resolveCollisionBody(reinterpret_cast<std::uintptr_t>(s.tracks[i]->collisionObject.get()),reinterpret_cast<std::uintptr_t>(s.tracks[i]),world);
+            if(body.resolved())s.pushBody=body.bodyId;
+        }
+        s.stage=30;s.valid=true;return;
+    }
     // Only scenes receiving a pose need a hierarchy walk. Nearby hover/press
     // selection reads the bounded target list, without visiting every mesh.
     // Bounded BFS in parent-before-child order. Slot 31's verified recursive
@@ -80,6 +92,7 @@ void WorldInteractionRuntime::resolve(void* data) noexcept {
         if(!dispatch)return;
         const auto update=native_runtime::readVirtualSlot(reinterpret_cast<std::uintptr_t>(n),0x37);
         s.updateWorld[i]=update==base+0x1C23740||update==base+0x1C31C10;
+        if(s.updateWorld[i]&&!authored_scene::supportsCollisionUpdate(n)){s.stage=40;return;}
         if(dispatch==base+0x1C18500){const auto& children=reinterpret_cast<RE::NiNode*>(n)->GetRuntimeData().children;
             if(children.size()>128)return;
             for(const auto& child:children)if(child){if(s.count==s.nodes.size()||child->parent!=n)return;s.nodes[s.count++]=child.get();}}
@@ -90,7 +103,7 @@ void WorldInteractionRuntime::write(void* data) noexcept {
     auto& s=*static_cast<Scene*>(data);const auto& p=*s.target->profile;
     for(std::size_t i=0;i<p.tracks.size();++i)assign(s.tracks[i]->local,world::sample(p.tracks[i].samples,s.target->progress));
     // Resolve already qualified the update targets for this callback.
-    for(std::size_t i=1;i<s.count;++i)if(s.updateWorld[i])s.nodes[i]->UpdateWorldData(nullptr);
+    for(std::size_t i=0;i<s.count;++i)if(s.updateWorld[i])authored_scene::updateWorldAndCollision(s.nodes[i]);
 }
 WorldInteractionRuntime& WorldInteractionRuntime::get() noexcept {static WorldInteractionRuntime service;return service;}
 void WorldInteractionRuntime::connect() noexcept {
@@ -102,7 +115,7 @@ void WorldInteractionRuntime::connect() noexcept {
         const api::core::ApiV1* core{};
         if((status=client_.acquire(5,core))!=api::Status::Ok||(status=client_.acquire(1,hands_))!=api::Status::Ok||(status=client_.acquire(3,input_))!=api::Status::Ok||
             (status=client_.acquire(1,grab_))!=api::Status::Ok||(status=client_.acquire(3,animation_))!=api::Status::Ok||(status=client_.acquire(1,references_))!=api::Status::Ok||
-            (status=client_.acquire(3,touch_))!=api::Status::Ok||(status=core->registerAnimationPhaseCallbackV1(client_.owner(),callback,this,&callbackToken_))!=api::Status::Ok){
+            (status=client_.acquire(3,touch_))!=api::Status::Ok||(status=client_.acquire(1,collision_))!=api::Status::Ok||(status=core->registerAnimationPhaseCallbackV1(client_.owner(),callback,this,&callbackToken_))!=api::Status::Ok){
             logger::error("World interaction bind rejected status={}",static_cast<unsigned>(status));(void)client_.close();return;}
         logger::info("World interactions ready: {} authored profiles; physical presses and source-driven handles",world::authored::profiles.size());
     }catch(const std::exception& e){logger::error("World interaction bind: {}",e.what());}catch(...){logger::error("World interaction bind failed");}
@@ -202,7 +215,7 @@ void WorldInteractionRuntime::phase(const Context& c) {
     if(lastFrame_==c.frameIndex)return;lastFrame_=c.frameIndex;scanDelay_-=std::clamp(double(c.deltaSeconds),0.,.1);scan();
     const auto external=externalRef_.exchange(0);for(std::size_t i=0;i<targets_.size();++i){auto& t=targets_[i];if(t.ref&&t.ref==external){t.manual=false;t.pending=false;t.initialized=false;if(heldTarget_==static_cast<int>(i)){clearHand(heldHand_);heldHand_=heldTarget_=-1;}}}
     const auto rejected=rejectedRef_.exchange(0);for(std::size_t i=0;i<targets_.size();++i){auto& t=targets_[i];if(t.ref&&t.ref==rejected){t.manual=false;t.pending=false;t.initialized=false;if(heldTarget_==static_cast<int>(i)){clearHand(heldHand_);heldHand_=heldTarget_=-1;}}}
-    std::array<bool,2> valid{},pressed{},free{};std::array<std::array<Vec3,6>,2> points{};
+    std::array<bool,2> valid{},pressed{},free{};std::array<std::array<Vec3,6>,2> points{};std::array<Vec3,2> palmDelta{};
     for(int h=0;h<2;++h){auto& ctl=control_[h];api::hands::HandFrameV1 raw{};api::input::RawWandButtonStateV1 button{};api::grab::HandInteractionStateV1 state{};
         valid[h]=hands_->getHandFrameV1(client_.owner(),side[h],&raw)==api::Status::Ok&&(raw.flags&1)&&current(raw,c)&&input_->getRawWandButtonStateV1(client_.owner(),side[h],2,&button)==api::Status::Ok&&button.available&&button.sampleAgeMilliseconds<=100;
         auto frame=valid[h]?read(raw.transform):std::nullopt;valid[h]=frame.has_value();pressed[h]=valid[h]&&button.held&&!ctl.down;ctl.down=valid[h]?bool(button.held):true;
@@ -211,9 +224,11 @@ void WorldInteractionRuntime::phase(const Context& c) {
         // Contact publications can identify a loaded persistent/exterior object
         // across a cell boundary without scanning the global reference table.
         if(valid[h]&&free[h])considerReference(state.targetFormId);
-        if(!valid[h]||!free[h]){clearHand(h);if(heldHand_==h){heldHand_=heldTarget_=-1;}continue;}
+        if(!valid[h]||!free[h]){ctl.palmValid=false;clearHand(h);if(heldHand_==h){heldHand_=heldTarget_=-1;}continue;}
         ctl.raw=*frame;cryo::Grip grip;std::copy(world::authored::profiles[0].fingers.begin(),world::authored::profiles[0].fingers.end(),grip.fingers.begin());if(h)grip=cryo::mirrorGrip(grip);
         points[h][0]=cryo::point(*frame,cryo::palmPoint(grip));for(int i=1;i<6;++i)points[h][i]=points[h][0];
+        if(ctl.palmValid)palmDelta[h]=points[h][0]-ctl.previousPalm;
+        ctl.previousPalm=points[h][0];ctl.palmValid=true;
         api::hands::PresentedHandPoseV1 pose{};if(hands_->getPresentedHandPoseV1(client_.owner(),side[h],&pose)==api::Status::Ok&&current(pose,c)&&pose.fingerLocalTransformMask==0x7fff){
             for(int f=0;f<5;++f){Frame tip=*frame;bool ok=true;for(int j=0;j<3;++j){auto local=read(pose.fingerLocalTransforms[f*3+j]);if(!local){ok=false;break;}tip=cryo::compose(tip,*local);}if(ok)points[h][f+1]=cryo::point(tip,{2,0,0});}
         }
@@ -230,7 +245,7 @@ void WorldInteractionRuntime::phase(const Context& c) {
         }
         if(!t.initialized||t.root!=reinterpret_cast<std::uintptr_t>(s.root)){
             if(heldTarget_==static_cast<int>(i)){clearHand(heldHand_);heldHand_=heldTarget_=-1;}
-            t.progress=world::fit(*t.profile,std::span(s.locals).first(t.profile->tracks.size()));t.activationOpen=t.progress>.9;t.root=reinterpret_cast<std::uintptr_t>(s.root);t.initialized=true;t.manual=false;logger::info("World target ready profile={} ref={:08X} progress={:.3f}",t.profile->id,t.ref,t.progress);}
+            t.progress=world::fit(*t.profile,std::span(s.locals).first(t.profile->tracks.size()));t.activationOpen=t.progress>.9;t.root=reinterpret_cast<std::uintptr_t>(s.root);t.initialized=true;t.manual=false;logger::info("World target ready profile={} ref={:08X} progress={:.3f} pushBody={:X}",t.profile->id,t.ref,t.progress,s.pushBody);}
         if(heldTarget_!=static_cast<int>(i)&&valid[0]&&valid[1]&&
             mechanism::length(s.frame.position-control_[0].raw.position)>500&&mechanism::length(s.frame.position-control_[1].raw.position)>500){t={};continue;}
         const auto native=static_cast<std::uint32_t>(info.openState);
@@ -250,6 +265,44 @@ void WorldInteractionRuntime::phase(const Context& c) {
                  (t.progress<=.01&&(t.nativeState==1||(t.nativeState==0&&t.activationOpen))))){
                 t.desiredOpen=t.progress>=.99;t.activationOpen=t.desiredOpen;t.pending=t.nativeState!=0;t.pendingAge=0;activate(t,t.desiredOpen);}
         }
+    }
+    // Only actual, current Havok contacts drive an ungrabbed panel. The hand
+    // remains a physical collider: no visual authority or collision suppression.
+    std::array<double,32> pushDelta{};std::array<unsigned,32> pushHands{};
+    api::SampleV1 collisionSample{};
+    if(collision_->getSample(client_.owner(),&collisionSample)==api::Status::Ok&&current(collisionSample,c)){
+        for(int h=0;h<2;++h)if(valid[h]&&free[h]&&h!=heldHand_&&mechanism::length(palmDelta[h])<=12){
+            std::array<api::collision::SemanticHandContactV1,api::collision::kMaxSemanticContacts> contacts{};std::uint32_t count{};
+            if(collision_->copySemanticHandContactsV1(client_.owner(),side[h],0,contacts.data(),static_cast<std::uint32_t>(contacts.size()),&count)!=api::Status::Ok)continue;
+            std::array<double,32> best{};
+            for(std::uint32_t k=0;k<(std::min)(count,static_cast<std::uint32_t>(contacts.size()));++k){const auto& contact=contacts[k];
+                if(contact.contactState==api::collision::SemanticContactStateV1::End||contact.framesSinceContact||
+                    contact.frameIndex>c.frameIndex||c.frameIndex-contact.frameIndex>1||
+                    (contact.flags&3)!=3||!(contact.flags&static_cast<unsigned>(api::collision::SemanticHandContactFlagV1::CollisionAvailable))||
+                    (contact.flags&static_cast<unsigned>(api::collision::SemanticHandContactFlagV1::TransitionSuppressed)))continue;
+                for(std::size_t i=0;i<targets_.size();++i){auto& t=targets_[i];
+                    if(!admitted[i]||t.profile->kind!=world::Kind::Grab||t.pending||heldTarget_==int(i)||
+                        scenes[i].pushBody==native_physics::kInvalidBodyId||scenes[i].pushBody!=contact.targetBodyId||
+                        (contact.targetFormId&&t.ref!=contact.targetFormId))continue;
+                    const Vec3 at{contact.contactPointGame.x,contact.contactPointGame.y,contact.contactPointGame.z};
+                    Vec3 normal{contact.contactNormalGame.x,contact.contactNormalGame.y,contact.contactNormalGame.z},unit;
+                    if(!mechanism::tryNormalize(normal,unit))continue;
+                    if(mechanism::dot(unit,points[h][0]-palmDelta[h]-at)<0)unit=unit*-1;
+                    const auto into=mechanism::dot(palmDelta[h],unit);if(into>=0)continue;
+                    const auto local=cryo::localPoint(scenes[i].frame,at);
+                    const auto delta=cryo::localPoint(scenes[i].frame,at+unit*into)-local;
+                    const auto candidate=world::push(*t.profile,t.progress,local,delta)-t.progress;
+                    if(std::abs(candidate)>std::abs(best[i]))best[i]=candidate;
+                }
+            }
+            for(std::size_t i=0;i<best.size();++i)if(std::abs(best[i])>1e-7){pushDelta[i]+=best[i];++pushHands[i];}
+        }
+    }
+    for(std::size_t i=0;i<targets_.size();++i)if(pushHands[i]){auto& t=targets_[i];
+        if(!t.manual)logger::info("World panel push profile={} ref={:08X}",t.profile->id,t.ref);
+        t.manual=true;t.progress=std::clamp(t.progress+pushDelta[i]/pushHands[i],0.,1.);
+        if((t.progress>=.99&&t.nativeState==3)||(t.progress<=.01&&t.nativeState==1)){
+            t.desiredOpen=t.progress>=.99;t.activationOpen=t.desiredOpen;t.pending=true;t.pendingAge=0;activate(t,t.desiredOpen);}
     }
     std::array<bool,32> pressedTargets{};
     for(int h=0;h<2;++h){if(h==heldHand_)continue;const int i=closest[h];if(i<0||!valid[h]||!free[h]){clearHand(h);control_[h].pressRef=0;control_[h].press.reset();continue;}

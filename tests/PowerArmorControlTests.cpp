@@ -34,6 +34,20 @@ int main(){try{
     check(finish.phase()==pa::Phase::Open&&finish.opening()==1,"opening did not latch at source endpoint");
     finish.move({radial(-1),radial(-1)},p.travel);check(finish.phase()==pa::Phase::Open,"turning implicitly closed frame");
     pa::Wheel loaded;loaded.restoreOpen(p.travel);check(loaded.phase()==pa::Phase::Open&&loaded.opening()==1&&!loaded.held(0)&&!loaded.held(1),"saved opening restored an active grab");
+    check(p.collisionBindings.size()==17,"native collision section binding incomplete");
+    const c::Frame body{{120,-800,3},m::fromUnitAxisAngle({0,0,1},1.3),1};
+    const c::Frame root{{120,-800,3},m::fromUnitAxisAngle({0,0,1},1.3),1.7};
+    const c::Frame original{{8,14,70},m::fromUnitAxisAngle({1,0,0},.4),1};
+    for(const auto& binding:p.collisionBindings){
+        check(c::valid(binding.closedInRoot)&&!binding.node.empty(),"invalid collision binding");
+        auto bone=c::compose(root,binding.closedInRoot);
+        auto child=pa::collisionChild(body,root,binding.closedInRoot,bone,original);
+        check(m::length(child.position-original.position)<1e-5&&m::angularDistance(child.rotation,original.rotation)<1e-5,"closed collider moved under instance transform");
+        const m::Vec3 shift{3,-7,20};bone.position=bone.position+shift;
+        child=pa::collisionChild(body,root,binding.closedInRoot,bone,original);
+        check(m::length(c::point(body,child.position)-c::point(body,original.position)-shift)<1e-5,"opening collider movement lost body/root space");
+        for(int i=0;i<100;++i){auto held=pa::collisionChild(body,root,binding.closedInRoot,bone,original);check(m::length(held.position-child.position)<1e-8,"held-open collision accumulated drift");}
+    }
     const pa::Bone* wheel=nullptr;
     for(const auto& b:p.bones){check(!b.name.empty()&&!b.parent.empty()&&b.opening.size()==55,"source binding incomplete");check(c::valid(b.closed),"invalid closed source transform");for(const auto& f:b.opening)check(c::valid(f),"nonfinite source sample");if(b.name=="Wheel")wheel=&b;}
     check(wheel&&m::angularDistance(pa::wheelLocal(*wheel,p.travel).rotation,wheel->opening[0].rotation)<.002,"wheel endpoint disagrees with source opening");

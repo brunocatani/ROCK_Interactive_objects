@@ -7,6 +7,7 @@
 #include <ROCK/Animation.h>
 #include <ROCK/References.h>
 #include <ROCK/TouchV1_1.h>
+#include <ROCK/Collision.h>
 #include <array>
 #include <atomic>
 
@@ -35,6 +36,8 @@ private:
         world::Press press{};
         world::Frame raw{};
         world::Vec3 lastInput{};
+        world::Vec3 previousPalm{};
+        bool palmValid{};
     };
     struct Scene;
     static void ROCK_CALL callback(const Context*,void*) noexcept;
@@ -54,6 +57,7 @@ private:
     const rock::api::grab::ApiV1* grab_{};
     const rock::api::animation::ApiV1* animation_{};
     const rock::api::references::ApiV1* references_{};
+    const rock::api::collision::ApiV1* collision_{};
     const rock::api::touch::v1_1::Api* touch_{};
     std::uint64_t callbackToken_{},seenEpoch_{},lastFrame_{},failureFrame_{};
     std::atomic_bool ready_{};

@@ -44,6 +44,9 @@ struct PowerArmorRuntime::Scene {
     RE::NiAVObject* root{};
     RE::NiAVObject* wheel{};
     Frame closedWheel{},liveWheel{};
+    RE::NiAVObject* collisionOwner{};
+    std::array<RE::NiAVObject*,17> drivers{};
+    RE::NiAVObject* skeletonRoot{};
     std::array<RE::NiAVObject*,768> nodes{};
     std::array<std::int16_t,768> binding{};
     std::array<bool,768> updateWorld{};
@@ -56,6 +59,12 @@ void PowerArmorRuntime::resolve(void* value) noexcept {
     auto* ref=RE::TESForm::GetFormByID<RE::TESObjectREFR>(s.target->ref);if(!source(ref))return;
     s.root=ref->Get3D();if(!s.root)return;s.stage=2;
     s.wheel=authored_scene::find(s.root,"Wheel");if(!s.wheel||!s.wheel->parent)return;
+    auto* wheelAncestor=s.wheel->parent;
+    for(int depth=0;wheelAncestor&&depth<64;++depth,wheelAncestor=wheelAncestor->parent){
+        auto* ancestor=wheelAncestor;
+        if(ancestor->name.c_str()&&std::strcmp(ancestor->name.c_str(),"Root")==0){s.skeletonRoot=ancestor;break;}
+    }
+    if(!s.skeletonRoot)return;
     const auto parent=read(s.wheel->parent->world);if(!parent)return;
     s.closedWheel=cryo::compose(*parent,wheelBone().closed);
     s.liveWheel=cryo::compose(*parent,pa::wheelLocal(wheelBone(),s.target->wheel.angle()));
@@ -68,6 +77,15 @@ void PowerArmorRuntime::resolve(void* value) noexcept {
         const auto update=native_runtime::readVirtualSlot(reinterpret_cast<std::uintptr_t>(node),0x37);
         if(!lookup||!update)return;
         s.updateWorld[i]=update==base+0x1C23740||update==base+0x1C31C10;
+        if(s.updateWorld[i]&&!authored_scene::supportsCollisionUpdate(node)){s.stage=52;return;}
+        if(node->name.c_str()){
+            bool primary=false;auto* ancestor=node;
+            for(int depth=0;ancestor&&depth<64;++depth,ancestor=ancestor->parent)if(ancestor==s.skeletonRoot){primary=true;break;}
+            if(primary){
+                if(std::strcmp(node->name.c_str(),"colHelper")==0&&node->collisionObject)s.collisionOwner=node;
+                for(std::size_t b=0;b<profile.collisionBindings.size();++b)if(_stricmp(node->name.c_str(),profile.collisionBindings[b].node.data())==0)s.drivers[b]=node;
+            }
+        }
         if(node->name.c_str()&&node->parent&&node->parent->name.c_str())for(std::size_t b=0;b<profile.bones.size();++b){
             const auto& track=profile.bones[b];
             if(_stricmp(node->name.c_str(),track.name.data())||_stricmp(node->parent->name.c_str(),track.parent.data()))continue;
@@ -86,6 +104,8 @@ void PowerArmorRuntime::resolve(void* value) noexcept {
         }
     }
     s.stage=4;for(std::size_t b=0;b<profile.bones.size();++b)if(!matched[b]){s.stage=100+static_cast<int>(b);return;}
+    if(!s.collisionOwner){s.stage=50;return;}
+    for(auto* driver:s.drivers)if(!driver){s.stage=51;return;}
     s.valid=true;
 }
 void PowerArmorRuntime::write(void* value) noexcept {
@@ -100,20 +120,27 @@ void PowerArmorRuntime::write(void* value) noexcept {
         }else assign(s.nodes[i]->local,world::sample(b.opening,drive.opening()));
     }
     // The same callback already qualified these targets during resolve.
-    for(std::size_t i=1;i<s.count;++i)if(s.updateWorld[i])s.nodes[i]->UpdateWorldData(nullptr);
+    for(std::size_t i=1;i<s.count;++i)if(s.updateWorld[i]){
+        auto* node=s.nodes[i];
+        // The frame's fixed colHelper body uses articulated child shapes below.
+        // Any additional native collider on a moving attachment uses its own
+        // regular Bethesda update, just like an animated door's collider.
+        if(node->collisionObject&&node!=s.collisionOwner)authored_scene::updateWorldAndCollision(node);
+        else node->UpdateWorldData(nullptr);
+    }
 }
 PowerArmorRuntime& PowerArmorRuntime::get() noexcept {static PowerArmorRuntime runtime;return runtime;}
 void PowerArmorRuntime::connect() noexcept {
     if(callbackToken_)return;
     try {
-        if(!authored_scene::ready())return;
+        if(!authored_scene::ready()||!PowerArmorCollision::available())return;
         const auto module=GetModuleHandleA("ROCK.dll");const auto query=module?reinterpret_cast<api::QueryInterfaceV1>(GetProcAddress(module,api::kQueryExportName)):nullptr;
         auto status=client_.connect(query,"ROCK_Interactive_objects_PowerArmor");if(status!=api::Status::Ok)return;
         const api::core::ApiV1* core{};
         if((status=client_.acquire(5,core))!=api::Status::Ok||(status=client_.acquire(1,hands_))!=api::Status::Ok||
             (status=client_.acquire(3,input_))!=api::Status::Ok||(status=client_.acquire(1,grab_))!=api::Status::Ok||
             (status=client_.acquire(3,animation_))!=api::Status::Ok||(status=client_.acquire(1,references_))!=api::Status::Ok||
-            (status=client_.acquire(3,touch_))!=api::Status::Ok||
+            (status=client_.acquire(3,touch_))!=api::Status::Ok||(status=client_.acquire(1,collisionApi_))!=api::Status::Ok||
             (status=core->registerAnimationPhaseCallbackV1(client_.owner(),callback,this,&callbackToken_))!=api::Status::Ok){
             logger::error("Power armor interaction bind rejected status={}",static_cast<unsigned>(status));(void)client_.close();return;}
         logger::info("Power armor wheel ready: one/two hands; {} source bones; open only, no activation/equip",profile.bones.size());
@@ -162,14 +189,22 @@ void PowerArmorRuntime::scan() {
     for(int budget=0;budget<64&&scanCursor_<size;++budget,++scanCursor_){auto* ref=cell->references[static_cast<std::uint32_t>(scanCursor_)].get();if(ref)consider(ref->GetFormID());}
     if(scanCursor_>=size){scanCursor_=0;scanDelay_=2;}
 }
-bool PowerArmorRuntime::allowed(std::uint32_t ref,const Context& c) {
-    api::references::ReferenceQueryV1 q{};q.referenceFormId=ref;q.worldGeneration=c.worldGeneration;q.skeletonGeneration=c.skeletonGeneration;q.providerGeneration=c.providerGeneration;
-    api::references::PowerArmorTargetV1 result{};
-    if(references_->queryPowerArmorTargetV1(client_.owner(),&q,&result)!=api::Status::Ok)return false;
-    const auto& state=result.frameReference;
+bool PowerArmorRuntime::allowed(Target& target,const Context& c) {
+    api::references::ReferenceQueryV1 q{};q.referenceFormId=target.ref;q.worldGeneration=c.worldGeneration;q.skeletonGeneration=c.skeletonGeneration;q.providerGeneration=c.providerGeneration;
+    api::references::ReferenceInteractionV1 state{};
+    if(references_->queryReferenceInteractionV1(client_.owner(),&q,&state)!=api::Status::Ok)return false;
     const auto flags=static_cast<unsigned>(api::references::TargetDetailFlagV1::FurnitureUse)|static_cast<unsigned>(api::references::TargetDetailFlagV1::ActivationBlocked);
-    return (result.flags&static_cast<unsigned>(api::references::TargetDetailFlagV1::PowerArmorFrame))&&state.referenceFormId==ref&&
-        (state.flags&flags)==flags&&!state.activationBlocked&&!state.furnitureInUse&&!state.furnitureInUseIncludingReservations;
+    if(state.referenceFormId!=target.ref||(state.flags&flags)!=flags||state.activationBlocked||state.furnitureInUse||state.furnitureInUseIncludingReservations)return false;
+    // The full PA descriptor walks both armor-hand bones. Classification is a
+    // base-form property; source() checks the current model each callback.
+    // Occupancy/reservations remain fresh, without those unused bone searches.
+    if(!target.classifiedBase||target.classifiedBase!=state.baseFormId){
+        api::references::PowerArmorTargetV1 result{};
+        if(references_->queryPowerArmorTargetV1(client_.owner(),&q,&result)!=api::Status::Ok||
+            !(result.flags&static_cast<unsigned>(api::references::TargetDetailFlagV1::PowerArmorFrame))||result.frameReference.referenceFormId!=target.ref)return false;
+        target.classifiedBase=state.baseFormId;
+    }
+    return true;
 }
 bool PowerArmorRuntime::publish(int h,const Target& t,Vec3 point,bool attached,const Context& c) {
     auto& hand=control_[h];api::touch::v1_1::AuthoredHand request{};request.hand=side[h];request.referenceFormId=t.ref;
@@ -206,15 +241,26 @@ void PowerArmorRuntime::phase(const Context& c) {
     const bool normalHands=!(playerArmor.flags&static_cast<unsigned>(api::references::TargetDetailFlagV1::PowerArmorActor));
     if(!normalHands){clearHand(0);clearHand(1);}
     if(c.phase==api::core::AnimationPhaseV1::AfterRock){
+        api::collision::EnvironmentV1 physics{};
+        if(collisionApi_->getEnvironment(client_.owner(),&physics)!=api::Status::Ok||!current(physics.sample,c))return;
         for(std::size_t i=0;i<targets_.size();++i){auto& t=targets_[i];if(!t.ref||!t.manual||!t.admitted)continue;
-            if(!allowed(t.ref,c)){forget(t.ref);t.manual=false;for(int h=0;h<2;++h)if(control_[h].target==int(i))clearHand(h);continue;}
+            if(!allowed(t,c)){forget(t.ref);t.manual=false;t.collision.reset();for(int h=0;h<2;++h)if(control_[h].target==int(i))clearHand(h);continue;}
             const auto started=std::chrono::steady_clock::now();
             Scene s{&t};s.prepareWrite=true;const auto resolved=native_runtime::guardedInvoke(resolve,&s);
             if(!resolved.completed||!s.valid||reinterpret_cast<std::uintptr_t>(s.root)!=t.root){
                 if(c.frameIndex>=failureFrame_){logger::warn("Power armor source binding rejected ref={:08X} stage={} fault={:08X}",t.ref,s.stage,resolved.exceptionCode);failureFrame_=c.frameIndex+180;}
-                for(int h=0;h<2;++h)if(control_[h].target==int(i))clearHand(h);t.manual=false;continue;}
+                for(int h=0;h<2;++h)if(control_[h].target==int(i))clearHand(h);t.manual=false;t.collision.reset();continue;}
             const auto applied=native_runtime::guardedInvoke(write,&s);
-            if(!applied.completed){logger::error("Power armor pose write failed ref={:08X} fault={:08X}",t.ref,applied.exceptionCode);t.manual=false;for(int h=0;h<2;++h)if(control_[h].target==int(i))clearHand(h);continue;}
+            if(!applied.completed){logger::error("Power armor pose write failed ref={:08X} fault={:08X}",t.ref,applied.exceptionCode);t.manual=false;t.collision.reset();for(int h=0;h<2;++h)if(control_[h].target==int(i))clearHand(h);continue;}
+            if(t.wheel.phase()!=pa::Phase::Turning){
+                std::array<Frame,17> drivers{};bool valid=true;
+                for(std::size_t b=0;b<drivers.size();++b){const auto f=read(s.drivers[b]->world);if(!f){valid=false;break;}drivers[b]=*f;}
+                const auto root=read(s.root->world);auto* reference=RE::TESForm::GetFormByID<RE::TESObjectREFR>(t.ref);
+                if(!t.collision)t.collision=std::make_unique<PowerArmorCollision>();
+                if(!valid||!root||!t.collision->update(reference,s.collisionOwner,*root,drivers,profile,physics.gameToHavokScale)){
+                    logger::error("Power armor collision update rejected ref={:08X}; authored ownership released",t.ref);
+                    t.collision.reset();t.manual=false;forget(t.ref);continue;}
+            }
             const auto micros=std::chrono::duration<double,std::micro>(std::chrono::steady_clock::now()-started).count();
             t.poseMicros+=micros;t.peakPoseMicros=(std::max)(t.peakPoseMicros,micros);++t.poseSamples;
             if(t.poseSamples==300){logger::info("Power armor pose cost ref={:08X} nodes={} bones={} phase={} meanUs={:.1f} peakUs={:.1f}",
@@ -242,12 +288,12 @@ void PowerArmorRuntime::phase(const Context& c) {
     for(std::size_t i=0;i<targets_.size();++i){auto& t=targets_[i];t.admitted=false;if(!t.ref)continue;
         Scene s{&t};const auto resolved=native_runtime::guardedInvoke(resolve,&s);
         if(!resolved.completed||!s.valid){for(int h=0;h<2;++h)if(control_[h].target==int(i))clearHand(h);t={};continue;}
-        if(!allowed(t.ref,c)){
+        if(!allowed(t,c)){
             if(t.manual)logger::info("Power armor yielded to native use/block ref={:08X}",t.ref);
-            forget(t.ref);t.manual=false;t.wheel={};for(int h=0;h<2;++h)if(control_[h].target==int(i))clearHand(h);continue;}
+            forget(t.ref);t.manual=false;t.collision.reset();t.wheel={};for(int h=0;h<2;++h)if(control_[h].target==int(i))clearHand(h);continue;}
         if(t.root!=reinterpret_cast<std::uintptr_t>(s.root)){
             for(int h=0;h<2;++h)if(control_[h].target==int(i))clearHand(h);
-            t.root=reinterpret_cast<std::uintptr_t>(s.root);t.wheel={};t.manual=remembered(t.ref);if(t.manual)t.wheel.restoreOpen(profile.travel);
+            t.collision.reset();t.root=reinterpret_cast<std::uintptr_t>(s.root);t.wheel={};t.manual=remembered(t.ref);if(t.manual)t.wheel.restoreOpen(profile.travel);
         }
         bool distant=true;for(int h=0;h<2;++h)if(valid[h]&&mechanism::length(palms[h]-s.closedWheel.position)<500)distant=false;
         if(distant&&normalHands&&(valid[0]||valid[1])){for(int h=0;h<2;++h)if(control_[h].target==int(i))clearHand(h);t={};continue;}
