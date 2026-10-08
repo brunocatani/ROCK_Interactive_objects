@@ -197,22 +197,36 @@ void ROCK_CALL WorldInteractionRuntime::callback(const Context* c,void* self) no
     if(!c||!self)return;try{static_cast<WorldInteractionRuntime*>(self)->phase(*c);}catch(const std::exception& e){logger::error("World interaction frame: {}",e.what());static_cast<WorldInteractionRuntime*>(self)->clear("exception");}catch(...){static_cast<WorldInteractionRuntime*>(self)->clear("exception");}
 }
 void WorldInteractionRuntime::phase(const Context& c) {
-    if(!ready_.load()||!callbackToken_||(c.phase!=api::core::AnimationPhaseV1::BeforeRock&&c.phase!=api::core::AnimationPhaseV1::AfterRock))return;
+    if(c.phase!=api::core::AnimationPhaseV1::BeforeRock&&c.phase!=api::core::AnimationPhaseV1::AfterRock)return;
+    // One snapshot per 600 owner frames, including early rejections. Do not reset
+    // this counter in clear(): a rejected frame must not turn into a log flood.
+    const bool diagnose=c.phase==api::core::AnimationPhaseV1::BeforeRock&&diagnosticCountdown_==0;
+    if(c.phase==api::core::AnimationPhaseV1::BeforeRock)diagnosticCountdown_=diagnose?600:diagnosticCountdown_-1;
+    const auto report=[&](const char* stage,api::Status status=api::Status::Ok,std::uint32_t armorFlags=0){
+        if(diagnose)logger::info("World admission stage={} status={} context={:X} armor={:X} ready={} frame={} generations={}/{}/{} cell={:08X} cursor={} tracked={}",
+            stage,static_cast<unsigned>(status),c.flags,armorFlags,ready_.load(),c.frameIndex,c.worldGeneration,c.skeletonGeneration,c.providerGeneration,
+            cell_,scanCursor_,std::count_if(targets_.begin(),targets_.end(),[](const auto& t){return t.ref!=0;}));
+    };
+    if(!ready_.load()||!callbackToken_){report("data-not-ready");return;}
     const std::array<std::uint32_t,3> generations{c.worldGeneration,c.skeletonGeneration,c.providerGeneration};
     if(seenEpoch_!=epoch_.load()||generations!=generations_){clear("lifecycle changed");generations_=generations;}
-    if((c.flags&requireFlags)!=requireFlags||(c.flags&(static_cast<std::uint32_t>(api::core::AnimationPhaseContextFlagV1::MenuBlocking)|static_cast<std::uint32_t>(api::core::AnimationPhaseContextFlagV1::ConfigBlocking)))){clear("menu/provider blocked");return;}
+    if((c.flags&requireFlags)!=requireFlags||(c.flags&(static_cast<std::uint32_t>(api::core::AnimationPhaseContextFlagV1::MenuBlocking)|static_cast<std::uint32_t>(api::core::AnimationPhaseContextFlagV1::ConfigBlocking)))){report("context-blocked");clear("menu/provider blocked");return;}
     api::references::ReferenceQueryV1 query{};query.referenceFormId=0x14;query.worldGeneration=c.worldGeneration;query.skeletonGeneration=c.skeletonGeneration;query.providerGeneration=c.providerGeneration;
     api::references::PowerArmorTargetV1 armor{};
-    if(references_->queryPowerArmorTargetV1(client_.owner(),&query,&armor)!=api::Status::Ok||!(armor.flags&static_cast<std::uint32_t>(api::references::TargetDetailFlagV1::PowerArmorClassification))||(armor.flags&static_cast<std::uint32_t>(api::references::TargetDetailFlagV1::PowerArmorActor))){clear("normal hands required");return;}
+    const auto armorStatus=references_->queryPowerArmorTargetV1(client_.owner(),&query,&armor);
+    if(armorStatus!=api::Status::Ok||!(armor.flags&static_cast<std::uint32_t>(api::references::TargetDetailFlagV1::PowerArmorClassification))||(armor.flags&static_cast<std::uint32_t>(api::references::TargetDetailFlagV1::PowerArmorActor))){report("player-classification",armorStatus,armor.flags);clear("normal hands required");return;}
     if(c.phase==api::core::AnimationPhaseV1::AfterRock){
         for(std::size_t i=0;i<targets_.size();++i){auto& t=targets_[i];if(!t.ref||!t.manual)continue;Scene s{&t};s.prepareWrite=true;const auto resolved=native_runtime::guardedInvoke(resolve,&s);
-            if(!resolved.completed||!s.valid||reinterpret_cast<std::uintptr_t>(s.root)!=t.root){t={};if(heldTarget_==static_cast<int>(i)){clearHand(heldHand_);heldHand_=heldTarget_=-1;}continue;}
+            if(!resolved.completed||!s.valid||reinterpret_cast<std::uintptr_t>(s.root)!=t.root){
+                if(c.frameIndex>=failureFrame_){logger::warn("World source binding rejected ref={:08X} stage={} fault={:08X} rootChanged={}",t.ref,s.stage,resolved.exceptionCode,reinterpret_cast<std::uintptr_t>(s.root)!=t.root);failureFrame_=c.frameIndex+180;}
+                t={};if(heldTarget_==static_cast<int>(i)){clearHand(heldHand_);heldHand_=heldTarget_=-1;}continue;}
             const auto applied=native_runtime::guardedInvoke(write,&s);if(!applied.completed){logger::error("World pose write rejected ref={:08X} stage={}",t.ref,s.stage);t.manual=false;continue;}
             if(t.profile->kind==world::Kind::Press&&t.progress==0)t.manual=false;
             if(heldTarget_==static_cast<int>(i))present(heldHand_,t,s,c);
         }return;
     }
-    if(lastFrame_==c.frameIndex)return;lastFrame_=c.frameIndex;scanDelay_-=std::clamp(double(c.deltaSeconds),0.,.1);scan();
+    if(lastFrame_==c.frameIndex){report("duplicate-frame");return;}lastFrame_=c.frameIndex;scanDelay_-=std::clamp(double(c.deltaSeconds),0.,.1);scan();
+    report("scan-complete",armorStatus,armor.flags);
     const auto external=externalRef_.exchange(0);for(std::size_t i=0;i<targets_.size();++i){auto& t=targets_[i];if(t.ref&&t.ref==external){t.manual=false;t.pending=false;t.initialized=false;if(heldTarget_==static_cast<int>(i)){clearHand(heldHand_);heldHand_=heldTarget_=-1;}}}
     const auto rejected=rejectedRef_.exchange(0);for(std::size_t i=0;i<targets_.size();++i){auto& t=targets_[i];if(t.ref&&t.ref==rejected){t.manual=false;t.pending=false;t.initialized=false;if(heldTarget_==static_cast<int>(i)){clearHand(heldHand_);heldHand_=heldTarget_=-1;}}}
     std::array<bool,2> valid{},pressed{},free{};std::array<std::array<Vec3,6>,2> points{};std::array<Vec3,2> palmDelta{};
@@ -223,6 +237,8 @@ void WorldInteractionRuntime::phase(const Context& c) {
             (state.phase==api::grab::HandInteractionPhaseV1::Idle||state.phase==api::grab::HandInteractionPhaseV1::Touching)&&!(state.flags&(static_cast<unsigned>(api::grab::HandInteractionFlagV1::RockGripActive)|static_cast<unsigned>(api::grab::HandInteractionFlagV1::TouchGrab)|static_cast<unsigned>(api::grab::HandInteractionFlagV1::NativeWeaponCarry)));
         // Contact publications can identify a loaded persistent/exterior object
         // across a cell boundary without scanning the global reference table.
+        if(diagnose)logger::info("World hand={} valid={} free={} rawFlags={:X} rawFrame={} rawGenerations={}/{}/{} buttonAvailable={} buttonAgeMs={} grabPhase={} grabFlags={:X} grabFrame={} target={:08X}",
+            h,valid[h],free[h],raw.flags,raw.frameIndex,raw.worldGeneration,raw.skeletonGeneration,raw.providerGeneration,button.available,button.sampleAgeMilliseconds,static_cast<unsigned>(state.phase),state.flags,state.frameIndex,state.targetFormId);
         if(valid[h]&&free[h])considerReference(state.targetFormId);
         if(!valid[h]||!free[h]){ctl.palmValid=false;clearHand(h);if(heldHand_==h){heldHand_=heldTarget_=-1;}continue;}
         ctl.raw=*frame;cryo::Grip grip;std::copy(world::authored::profiles[0].fingers.begin(),world::authored::profiles[0].fingers.end(),grip.fingers.begin());if(h)grip=cryo::mirrorGrip(grip);
@@ -239,7 +255,9 @@ void WorldInteractionRuntime::phase(const Context& c) {
             if(c.frameIndex>=failureFrame_){logger::warn("World target unavailable profile={} ref={:08X} stage={} fault={:08X}",t.profile->id,t.ref,s.stage,resolved.exceptionCode);failureFrame_=c.frameIndex+90;}
             t={};continue;}
         query.referenceFormId=t.ref;api::references::ReferenceInteractionV1 info{};
-        if(references_->queryReferenceInteractionV1(client_.owner(),&query,&info)!=api::Status::Ok||info.activationBlocked||info.furnitureInUse){
+        const auto referenceStatus=references_->queryReferenceInteractionV1(client_.owner(),&query,&info);
+        if(referenceStatus!=api::Status::Ok||info.activationBlocked||info.furnitureInUse){
+            if(diagnose)logger::info("World target admission rejected ref={:08X} status={} flags={:X} blocked={} inUse={}",t.ref,static_cast<unsigned>(referenceStatus),info.flags,info.activationBlocked,info.furnitureInUse);
             if(!t.pending||t.profile->kind==world::Kind::Pump)t.manual=false;
             continue;
         }

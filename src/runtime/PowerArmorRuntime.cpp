@@ -230,16 +230,27 @@ void ROCK_CALL PowerArmorRuntime::callback(const Context* c,void* self) noexcept
     try{runtime.phase(*c);}catch(const std::exception& e){logger::error("Power armor interaction: {}",e.what());runtime.clear(true);}catch(...){logger::error("Power armor interaction failed");runtime.clear(true);}
 }
 void PowerArmorRuntime::phase(const Context& c) {
-    if(!ready_.load()||!callbackToken_||(c.phase!=api::core::AnimationPhaseV1::BeforeRock&&c.phase!=api::core::AnimationPhaseV1::AfterRock))return;
+    if(c.phase!=api::core::AnimationPhaseV1::BeforeRock&&c.phase!=api::core::AnimationPhaseV1::AfterRock)return;
+    // One snapshot per 600 owner frames, including early rejections. Do not reset
+    // this counter in clear(): a rejected frame must not turn into a log flood.
+    const bool diagnose=c.phase==api::core::AnimationPhaseV1::BeforeRock&&diagnosticCountdown_==0;
+    if(c.phase==api::core::AnimationPhaseV1::BeforeRock)diagnosticCountdown_=diagnose?600:diagnosticCountdown_-1;
+    const auto report=[&](const char* stage,api::Status status=api::Status::Ok,std::uint32_t armorFlags=0){
+        if(diagnose)logger::info("Power armor admission stage={} status={} context={:X} armor={:X} ready={} frame={} generations={}/{}/{} cell={:08X} cursor={} tracked={}",
+            stage,static_cast<unsigned>(status),c.flags,armorFlags,ready_.load(),c.frameIndex,c.worldGeneration,c.skeletonGeneration,c.providerGeneration,
+            cell_,scanCursor_,std::count_if(targets_.begin(),targets_.end(),[](const auto& t){return t.ref!=0;}));
+    };
+    if(!ready_.load()||!callbackToken_){report("data-not-ready");return;}
     const std::array<std::uint32_t,3> generations{c.worldGeneration,c.skeletonGeneration,c.providerGeneration};
     if(seenEpoch_!=epoch_.load()||generations!=generations_){clear(false);seenEpoch_=epoch_.load();generations_=generations;}
-    if((c.flags&required)!=required||(c.flags&(static_cast<unsigned>(api::core::AnimationPhaseContextFlagV1::MenuBlocking)|static_cast<unsigned>(api::core::AnimationPhaseContextFlagV1::ConfigBlocking)))){clear(true);return;}
+    if((c.flags&required)!=required||(c.flags&(static_cast<unsigned>(api::core::AnimationPhaseContextFlagV1::MenuBlocking)|static_cast<unsigned>(api::core::AnimationPhaseContextFlagV1::ConfigBlocking)))){report("context-blocked");clear(true);return;}
     api::references::ReferenceQueryV1 player{};player.referenceFormId=0x14;player.worldGeneration=c.worldGeneration;player.skeletonGeneration=c.skeletonGeneration;player.providerGeneration=c.providerGeneration;
     api::references::PowerArmorTargetV1 playerArmor{};
-    if(references_->queryPowerArmorTargetV1(client_.owner(),&player,&playerArmor)!=api::Status::Ok||
-        !(playerArmor.flags&static_cast<unsigned>(api::references::TargetDetailFlagV1::PowerArmorClassification))){clear(true);return;}
+    const auto armorStatus=references_->queryPowerArmorTargetV1(client_.owner(),&player,&playerArmor);
+    if(armorStatus!=api::Status::Ok||
+        !(playerArmor.flags&static_cast<unsigned>(api::references::TargetDetailFlagV1::PowerArmorClassification))){report("player-classification",armorStatus,playerArmor.flags);clear(true);return;}
     const bool normalHands=!(playerArmor.flags&static_cast<unsigned>(api::references::TargetDetailFlagV1::PowerArmorActor));
-    if(!normalHands){clearHand(0);clearHand(1);}
+    if(!normalHands){report("player-in-power-armor",armorStatus,playerArmor.flags);clearHand(0);clearHand(1);}
     if(c.phase==api::core::AnimationPhaseV1::AfterRock){
         api::collision::EnvironmentV1 physics{};
         if(collisionApi_->getEnvironment(client_.owner(),&physics)!=api::Status::Ok||!current(physics.sample,c))return;
@@ -269,7 +280,8 @@ void PowerArmorRuntime::phase(const Context& c) {
             for(int h=0;h<2;++h)if(control_[h].target==int(i)&&!present(h,s,c))clearHand(h);
         }return;
     }
-    if(lastFrame_==c.frameIndex)return;lastFrame_=c.frameIndex;scanDelay_-=std::clamp(double(c.deltaSeconds),0.,.1);scan();
+    if(lastFrame_==c.frameIndex){report("duplicate-frame");return;}lastFrame_=c.frameIndex;scanDelay_-=std::clamp(double(c.deltaSeconds),0.,.1);scan();
+    report("scan-complete",armorStatus,playerArmor.flags);
     std::array<bool,2> valid{},pressed{};std::array<Vec3,2> palms{};
     for(int h=0;h<2;++h){auto& hand=control_[h];api::hands::HandFrameV1 raw{};api::input::RawWandButtonStateV1 button{};api::grab::HandInteractionStateV1 state{};api::input::HandInputSuppressionStateV1 suppression{};
         valid[h]=normalHands&&hands_->getHandFrameV1(client_.owner(),side[h],&raw)==api::Status::Ok&&(raw.flags&1)&&current(raw,c)&&
@@ -279,6 +291,8 @@ void PowerArmorRuntime::phase(const Context& c) {
             !(state.flags&(static_cast<unsigned>(api::grab::HandInteractionFlagV1::RockGripActive)|static_cast<unsigned>(api::grab::HandInteractionFlagV1::TouchGrab)|static_cast<unsigned>(api::grab::HandInteractionFlagV1::NativeWeaponCarry)))&&
             input_->getHandInputSuppressionStateV1(client_.owner(),side[h],&suppression)==api::Status::Ok&&!(suppression.effectiveFlags&~suppression.callerFlags);
         const auto frame=valid[h]?read(raw.transform):std::nullopt;valid[h]=frame.has_value();pressed[h]=valid[h]&&button.held&&!hand.down;hand.down=valid[h]?bool(button.held):true;
+        if(diagnose)logger::info("Power armor hand={} valid={} rawFlags={:X} rawFrame={} rawGenerations={}/{}/{} buttonAvailable={} buttonAgeMs={} grabPhase={} grabFlags={:X} grabFrame={} suppression={:X}/{:X} target={:08X}",
+            h,valid[h],raw.flags,raw.frameIndex,raw.worldGeneration,raw.skeletonGeneration,raw.providerGeneration,button.available,button.sampleAgeMilliseconds,static_cast<unsigned>(state.phase),state.flags,state.frameIndex,suppression.effectiveFlags,suppression.callerFlags,state.targetFormId);
         if(!valid[h]){clearHand(h);continue;}
         hand.raw=*frame;palms[h]=cryo::point(*frame,cryo::palmPoint(pa::grip(profile,h!=0)));consider(state.targetFormId);
         if(hand.target>=0&&!hand.down){logger::info("Power armor wheel hand released ref={:08X} hand={}",targets_[hand.target].ref,h);clearHand(h);}
@@ -287,7 +301,9 @@ void PowerArmorRuntime::phase(const Context& c) {
     std::array<Frame,16> closed{},live{};
     for(std::size_t i=0;i<targets_.size();++i){auto& t=targets_[i];t.admitted=false;if(!t.ref)continue;
         Scene s{&t};const auto resolved=native_runtime::guardedInvoke(resolve,&s);
-        if(!resolved.completed||!s.valid){for(int h=0;h<2;++h)if(control_[h].target==int(i))clearHand(h);t={};continue;}
+        if(!resolved.completed||!s.valid){
+            if(c.frameIndex>=failureFrame_){logger::warn("Power armor discovery binding rejected ref={:08X} stage={} fault={:08X}",t.ref,s.stage,resolved.exceptionCode);failureFrame_=c.frameIndex+180;}
+            for(int h=0;h<2;++h)if(control_[h].target==int(i))clearHand(h);t={};continue;}
         if(!allowed(t,c)){
             if(t.manual)logger::info("Power armor yielded to native use/block ref={:08X}",t.ref);
             forget(t.ref);t.manual=false;t.collision.reset();t.wheel={};for(int h=0;h<2;++h)if(control_[h].target==int(i))clearHand(h);continue;}

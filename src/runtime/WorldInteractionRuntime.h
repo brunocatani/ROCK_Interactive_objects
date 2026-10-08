@@ -60,6 +60,7 @@ private:
     const rock::api::collision::ApiV1* collision_{};
     const rock::api::touch::v1_1::Api* touch_{};
     std::uint64_t callbackToken_{},seenEpoch_{},lastFrame_{},failureFrame_{};
+    std::uint32_t diagnosticCountdown_{};
     std::atomic_bool ready_{};
     std::atomic<std::uint64_t> epoch_{1};
     std::atomic<std::uint32_t> externalRef_{};
