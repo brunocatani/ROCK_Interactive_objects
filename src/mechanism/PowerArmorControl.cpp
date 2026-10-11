@@ -35,9 +35,19 @@ bool Wheel::move(const std::array<Vec3,2>& input,double travel) noexcept {
     angle_=travel;held_={};phase_=Phase::Opening;return true;
 }
 void Wheel::tick(double dt,double duration) noexcept {
-    if(phase_!=Phase::Opening||!std::isfinite(dt)||!std::isfinite(duration)||duration<=0)return;
+    if(!std::isfinite(dt)||!std::isfinite(duration)||duration<=0)return;
+    if(phase_==Phase::Closing){
+        opening_=std::clamp(opening_-std::clamp(dt,0.,.1)/duration,0.,1.);
+        if(opening_<=0){angle_=0;phase_=Phase::Closed;}
+        return;
+    }
+    if(phase_!=Phase::Opening)return;
     opening_=std::clamp(opening_+std::clamp(dt,0.,.1)/duration,0.,1.);
     if(opening_>=1)phase_=Phase::Open;
+}
+bool Wheel::close() noexcept {
+    if(phase_!=Phase::Open)return false;
+    held_={};phase_=Phase::Closing;return true;
 }
 void Wheel::restoreOpen(double travel) noexcept {
     if(!std::isfinite(travel)||travel<=0)return;

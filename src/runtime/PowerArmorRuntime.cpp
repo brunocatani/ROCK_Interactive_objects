@@ -44,6 +44,7 @@ struct PowerArmorRuntime::Scene {
     RE::NiAVObject* root{};
     RE::NiAVObject* wheel{};
     Frame closedWheel{},liveWheel{};
+    std::optional<Vec3> closePoint;
     RE::NiAVObject* collisionOwner{};
     std::array<RE::NiAVObject*,17> drivers{};
     RE::NiAVObject* skeletonRoot{};
@@ -69,7 +70,13 @@ void PowerArmorRuntime::resolve(void* value) noexcept {
     s.closedWheel=cryo::compose(*parent,wheelBone().closed);
     s.liveWheel=cryo::compose(*parent,pa::wheelLocal(wheelBone(),s.target->wheel.angle()));
     if(s.target->wheel.phase()!=pa::Phase::Turning){auto w=read(s.wheel->world);if(!w)return;s.liveWheel=*w;}
-    if(!s.prepareWrite){s.valid=true;return;}
+    if(!s.prepareWrite){
+        if(s.target->wheel.phase()==pa::Phase::Open){
+            auto* arm=authored_scene::find(s.skeletonRoot,"RArm_ForeArm_Armor");
+            if(arm)if(const auto frame=read(arm->world))s.closePoint=frame->position;
+        }
+        s.valid=true;return;
+    }
     s.stage=3;s.nodes[s.count++]=s.root;s.binding.fill(-1);
     std::array<bool,100> matched{};const auto base=REL::Module::get().base();
     for(std::size_t i=0;i<s.count;++i){auto* node=s.nodes[i];
@@ -115,7 +122,8 @@ void PowerArmorRuntime::write(void* value) noexcept {
     // same pose; armor inventory and furniture state remain engine-owned.
     for(std::size_t i=0;i<s.count;++i)if(s.binding[i]>=0){
         const auto& b=profile.bones[s.binding[i]];
-        if(drive.phase()==pa::Phase::Turning||s.restore){
+        if(drive.phase()==pa::Phase::Closed||(s.restore&&drive.phase()!=pa::Phase::Turning))assign(s.nodes[i]->local,b.closed);
+        else if(drive.phase()==pa::Phase::Turning||s.restore){
             if(b.name=="Wheel")assign(s.nodes[i]->local,s.restore?b.closed:pa::wheelLocal(b,drive.angle()));
         }else assign(s.nodes[i]->local,world::sample(b.opening,drive.opening()));
     }
@@ -143,7 +151,7 @@ void PowerArmorRuntime::connect() noexcept {
             (status=client_.acquire(3,touch_))!=api::Status::Ok||(status=client_.acquire(1,collisionApi_))!=api::Status::Ok||
             (status=core->registerAnimationPhaseCallbackV1(client_.owner(),callback,this,&callbackToken_))!=api::Status::Ok){
             logger::error("Power armor interaction bind rejected status={}",static_cast<unsigned>(status));(void)client_.close();return;}
-        logger::info("Power armor wheel ready: one/two hands; {} source bones; open only, no activation/equip",profile.bones.size());
+        logger::info("Power armor wheel ready: one/two hands; {} source bones; wheel opening and right forearm closing, no activation/equip",profile.bones.size());
     }catch(const std::exception& e){logger::error("Power armor bind: {}",e.what());}catch(...){logger::error("Power armor bind failed");}
 }
 void PowerArmorRuntime::dataReady() noexcept {ready_.store(true);connect();}
@@ -164,7 +172,7 @@ void PowerArmorRuntime::clearHand(int h) noexcept {
 }
 void PowerArmorRuntime::clear(bool restorePartial) noexcept {
     clearHand(0);clearHand(1);
-    if(restorePartial)for(auto& t:targets_)if(t.ref&&t.manual&&t.wheel.phase()==pa::Phase::Turning){
+    if(restorePartial)for(auto& t:targets_)if(t.ref&&t.manual&&(t.wheel.phase()==pa::Phase::Turning||t.wheel.phase()==pa::Phase::Closing||t.wheel.phase()==pa::Phase::Closed)){
         Scene s{&t};s.prepareWrite=s.restore=true;const auto result=native_runtime::guardedInvoke(resolve,&s);
         if(result.completed&&s.valid&&reinterpret_cast<std::uintptr_t>(s.root)==t.root)(void)native_runtime::guardedInvoke(write,&s);
     }
@@ -206,9 +214,9 @@ bool PowerArmorRuntime::allowed(Target& target,const Context& c) {
     }
     return true;
 }
-bool PowerArmorRuntime::publish(int h,const Target& t,Vec3 point,bool attached,const Context& c) {
+bool PowerArmorRuntime::publish(int h,const Target& t,Vec3 point,bool attached,const Context& c,bool reserve) {
     auto& hand=control_[h];api::touch::v1_1::AuthoredHand request{};request.hand=side[h];request.referenceFormId=t.ref;
-    request.contactWorldGame={float(point.x),float(point.y),float(point.z)};request.flags=attached?6:3;request.leaseFrames=2;
+    request.contactWorldGame={float(point.x),float(point.y),float(point.z)};request.flags=attached?6:(reserve?3:1);request.leaseFrames=2;
     if(touch_->v1.getSample(client_.owner(),&request.sample)!=api::Status::Ok||touch_->setAuthoredHand(client_.owner(),&request)!=api::Status::Ok)return false;
     hand.authored=true;
     if(attached){api::input::HandInputSuppressionRequestV1 input{};input.hand=side[h];input.leaseFrames=2;
@@ -263,6 +271,11 @@ void PowerArmorRuntime::phase(const Context& c) {
                 for(int h=0;h<2;++h)if(control_[h].target==int(i))clearHand(h);t.manual=false;t.collision.reset();continue;}
             const auto applied=native_runtime::guardedInvoke(write,&s);
             if(!applied.completed){logger::error("Power armor pose write failed ref={:08X} fault={:08X}",t.ref,applied.exceptionCode);t.manual=false;t.collision.reset();for(int h=0;h<2;++h)if(control_[h].target==int(i))clearHand(h);continue;}
+            if(t.wheel.phase()==pa::Phase::Closed){
+                t.collision.reset();forget(t.ref);t.manual=false;t.wheel={};
+                logger::info("Power armor closed ref={:08X}; native collision restored, no activation/equip",t.ref);
+                continue;
+            }
             if(t.wheel.phase()!=pa::Phase::Turning){
                 std::array<Frame,17> drivers{};bool valid=true;
                 for(std::size_t b=0;b<drivers.size();++b){const auto f=read(s.drivers[b]->world);if(!f){valid=false;break;}drivers[b]=*f;}
@@ -299,6 +312,7 @@ void PowerArmorRuntime::phase(const Context& c) {
     }
     std::array<int,2> closest{-1,-1};std::array<double,2> distances{8,8};std::array<Vec3,2> contacts{};
     std::array<Frame,16> closed{},live{};
+    std::array<int,2> closeTargets{-1,-1};std::array<double,2> closeDistances{80,80};std::array<Vec3,2> closePoints{};
     for(std::size_t i=0;i<targets_.size();++i){auto& t=targets_[i];t.admitted=false;if(!t.ref)continue;
         Scene s{&t};const auto resolved=native_runtime::guardedInvoke(resolve,&s);
         if(!resolved.completed||!s.valid){
@@ -316,6 +330,12 @@ void PowerArmorRuntime::phase(const Context& c) {
         t.admitted=true;closed[i]=s.closedWheel;live[i]=s.liveWheel;
         const auto before=t.wheel.phase();t.wheel.tick(c.deltaSeconds,profile.openingSeconds);
         if(before==pa::Phase::Opening&&t.wheel.phase()==pa::Phase::Open)logger::info("Power armor held open ref={:08X}; player entry not requested",t.ref);
+        if(t.wheel.phase()==pa::Phase::Open&&s.closePoint){
+            for(int h=0;h<2;++h)if(valid[h]&&control_[h].target<0){
+                const auto distance=mechanism::length(palms[h]-*s.closePoint)/s.liveWheel.scale;
+                if(distance<closeDistances[h]){closeTargets[h]=int(i);closeDistances[h]=distance;closePoints[h]=*s.closePoint;}
+            }
+        }
         if(t.wheel.phase()!=pa::Phase::Turning)continue;
         for(int h=0;h<2;++h)if(valid[h]&&control_[h].target<0){
             const auto contact=pa::rim(profile,cryo::localPoint(s.liveWheel,palms[h]));if(!contact)continue;
@@ -324,6 +344,17 @@ void PowerArmorRuntime::phase(const Context& c) {
         }
     }
     for(int h=0;h<2;++h){auto& hand=control_[h];if(!valid[h])continue;
+        if(hand.target<0&&closeTargets[h]>=0&&closest[h]<0){
+            auto& t=targets_[closeTargets[h]];
+            if(t.wheel.phase()!=pa::Phase::Open){clearHand(h);continue;}
+            const bool inReach=closeDistances[h]<=14;
+            if(!publish(h,t,closePoints[h],false,c,inReach)){clearHand(h);continue;}
+            if(inReach&&pressed[h]&&publish(h,t,closePoints[h],true,c)&&t.wheel.close()){
+                t.manual=true;forget(t.ref);
+                logger::info("Power armor close control grabbed ref={:08X} hand={}; reversing opening motion",t.ref,h);
+            }
+            continue;
+        }
         if(hand.target<0){const auto i=closest[h];if(i<0){clearHand(h);continue;}auto& t=targets_[i];
             if(!publish(h,t,cryo::point(live[i],contacts[h]),false,c)){clearHand(h);continue;}
             if(pressed[h]&&t.wheel.grab(h,cryo::localPoint(closed[i],palms[h]))){hand.target=i;hand.contact=contacts[h];t.manual=true;

@@ -34,6 +34,13 @@ int main(){try{
     check(finish.phase()==pa::Phase::Open&&finish.opening()==1,"opening did not latch at source endpoint");
     finish.move({radial(-1),radial(-1)},p.travel);check(finish.phase()==pa::Phase::Open,"turning implicitly closed frame");
     pa::Wheel loaded;loaded.restoreOpen(p.travel);check(loaded.phase()==pa::Phase::Open&&loaded.opening()==1&&!loaded.held(0)&&!loaded.held(1),"saved opening restored an active grab");
+    check(loaded.close()&&!loaded.close()&&!loaded.grab(0,radial(0)),"closing allowed duplicate activation or wheel grab");
+    loaded.tick(.1,p.openingSeconds);check(loaded.opening()<1&&loaded.opening()>0,"closing snapped instead of reversing");
+    const auto partial=loaded.opening();loaded.tick(std::numeric_limits<double>::quiet_NaN(),p.openingSeconds);
+    check(loaded.opening()==partial,"invalid time changed closing pose");
+    for(int i=0;i<100;++i)loaded.tick(.1,p.openingSeconds);
+    check(loaded.phase()==pa::Phase::Closed&&loaded.opening()==0&&loaded.angle()==0,"closure did not reach rest endpoint");
+    loaded={};check(loaded.grab(1,radial(0)),"closed frame could not start another opening");
     check(p.collisionBindings.size()==17,"native collision section binding incomplete");
     const c::Frame body{{120,-800,3},m::fromUnitAxisAngle({0,0,1},1.3),1};
     const c::Frame root{{120,-800,3},m::fromUnitAxisAngle({0,0,1},1.3),1.7};

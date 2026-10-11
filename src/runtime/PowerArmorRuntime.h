@@ -51,7 +51,7 @@ private:
     void consider(std::uint32_t);
     void scan();
     bool allowed(Target&,const Context&);
-    bool publish(int,const Target&,cryo::Vec3,bool,const Context&);
+    bool publish(int,const Target&,cryo::Vec3,bool,const Context&,bool reserve=true);
     bool present(int,const Scene&,const Context&);
     bool remembered(std::uint32_t) const noexcept;
     bool remember(std::uint32_t) noexcept;

@@ -16,7 +16,7 @@ struct Profile {
     double travel{}, openingSeconds{}, rimRadius{}, rimDepth{};
     std::span<const CollisionBinding> collisionBindings;
 };
-enum class Phase { Turning, Opening, Open };
+enum class Phase { Turning, Opening, Open, Closing, Closed };
 class Wheel final {
 public:
     bool grab(int hand, Vec3 input) noexcept;
@@ -27,6 +27,7 @@ public:
     bool move(const std::array<Vec3,2>& input, double travel) noexcept;
     void tick(double seconds, double duration) noexcept;
     void restoreOpen(double travel) noexcept;
+    bool close() noexcept;
     [[nodiscard]] double angle() const noexcept { return angle_; }
     [[nodiscard]] double opening() const noexcept { return opening_; }
     [[nodiscard]] Phase phase() const noexcept { return phase_; }
