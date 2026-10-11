@@ -12157,7 +12157,7 @@
         -0.5
       ],
       "curl": 0.2,
-      "radius": 8,
+      "radius": 14,
       "pressRadius": 4,
       "pressAxis": [
         0.0,

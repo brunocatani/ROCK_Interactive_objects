@@ -5,6 +5,7 @@
 #include "NativeCollisionResolver.h"
 #include "support/Logger.h"
 #include <Windows.h>
+#include <openvr.h>
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -13,6 +14,22 @@ namespace rock_interactive_objects {
 namespace {
 namespace api=rock::api;
 constexpr api::Hand side[]{api::Hand::Right,api::Hand::Left};
+void gripPulse(int hand,bool attached) noexcept {
+    // Borrow the game's initialized IVRSystem_019 only for this call.
+    auto module=GetModuleHandleW(L"openvr_api.dll");
+    using GetInterface=void* (VR_CALLTYPE*)(const char*,vr::EVRInitError*);
+    auto get=module?reinterpret_cast<GetInterface>(GetProcAddress(module,"VR_GetGenericInterface")):nullptr;
+    vr::EVRInitError error=vr::VRInitError_None;
+    auto* system=get?static_cast<vr::IVRSystem*>(get(vr::IVRSystem_Version,&error)):nullptr;
+    if(!system||error!=vr::VRInitError_None){
+        static bool reported=false;
+        if(!reported){reported=true;logger::warn("World grip haptics unavailable: OpenVR error={}",static_cast<int>(error));}
+        return;
+    }
+    const auto device=system->GetTrackedDeviceIndexForControllerRole(hand==0?vr::TrackedControllerRole_RightHand:vr::TrackedControllerRole_LeftHand);
+    if(device==vr::k_unTrackedDeviceIndexInvalid||!system->IsTrackedDeviceConnected(device))return;
+    system->TriggerHapticPulse(device,0,attached?3500:1800);
+}
 thread_local bool ownActivation=false;
 bool nativeReady() noexcept {
     if(!authored_scene::ready())return false;
@@ -127,7 +144,7 @@ void WorldInteractionRuntime::clearHand(int h) noexcept {
     auto& c=control_[h];if(c.authored)(void)touch_->clearAuthoredHand(client_.owner(),side[h]);
     if(c.visual)(void)animation_->clearHandVisualAuthorityV1(client_.owner(),side[h]);
     if(c.input)(void)input_->clearHandInputSuppressionV1(client_.owner(),side[h]);
-    c.authored=c.visual=c.input=false;
+    c.authored=c.visual=c.input=false;c.hoverRef=0;
 }
 void WorldInteractionRuntime::clear(const char* reason) noexcept {
     if(heldHand_>=0)logger::info("World grip released: {}",reason);
@@ -230,7 +247,7 @@ void WorldInteractionRuntime::phase(const Context& c) {
     const auto external=externalRef_.exchange(0);for(std::size_t i=0;i<targets_.size();++i){auto& t=targets_[i];if(t.ref&&t.ref==external){t.manual=false;t.pending=false;t.initialized=false;if(heldTarget_==static_cast<int>(i)){clearHand(heldHand_);heldHand_=heldTarget_=-1;}}}
     const auto rejected=rejectedRef_.exchange(0);for(std::size_t i=0;i<targets_.size();++i){auto& t=targets_[i];if(t.ref&&t.ref==rejected){t.manual=false;t.pending=false;t.initialized=false;if(heldTarget_==static_cast<int>(i)){clearHand(heldHand_);heldHand_=heldTarget_=-1;}}}
     std::array<bool,2> valid{},pressed{},free{};std::array<std::array<Vec3,6>,2> points{};std::array<Vec3,2> palmDelta{};
-    for(int h=0;h<2;++h){auto& ctl=control_[h];api::hands::HandFrameV1 raw{};api::input::RawWandButtonStateV1 button{};api::grab::HandInteractionStateV1 state{};
+    for(int h=0;h<2;++h){auto& ctl=control_[h];ctl.hoverCooldown=(std::max)(0.,ctl.hoverCooldown-std::clamp(double(c.deltaSeconds),0.,.1));api::hands::HandFrameV1 raw{};api::input::RawWandButtonStateV1 button{};api::grab::HandInteractionStateV1 state{};
         valid[h]=hands_->getHandFrameV1(client_.owner(),side[h],&raw)==api::Status::Ok&&(raw.flags&1)&&current(raw,c)&&input_->getRawWandButtonStateV1(client_.owner(),side[h],2,&button)==api::Status::Ok&&button.available&&button.sampleAgeMilliseconds<=100;
         auto frame=valid[h]?read(raw.transform):std::nullopt;valid[h]=frame.has_value();pressed[h]=valid[h]&&button.held&&!ctl.down;ctl.down=valid[h]?bool(button.held):true;
         free[h]=grab_->getHandInteractionStateV1(client_.owner(),side[h],&state)==api::Status::Ok&&current(state,c)&&(state.flags&1)&&
@@ -327,6 +344,7 @@ void WorldInteractionRuntime::phase(const Context& c) {
         auto& t=targets_[i];auto& s=scenes[i];const auto& p=*t.profile;const auto worldContact=cryo::point(s.frame,world::contact(p,t.progress));
         api::input::HandInputSuppressionStateV1 suppression{};if(input_->getHandInputSuppressionStateV1(client_.owner(),side[h],&suppression)!=api::Status::Ok||(suppression.effectiveFlags&~suppression.callerFlags)){clearHand(h);continue;}
         if(p.kind==world::Kind::Press){
+            control_[h].hoverRef=0;
             if(closest[1-h]==i&&(distance[1-h]<distance[h]||(distance[1-h]==distance[h]&&h==1))){clearHand(h);control_[h].pressRef=0;control_[h].press.reset();continue;}
             auto& press=control_[h].press;if(control_[h].pressRef!=t.ref){press.reset();control_[h].pressRef=t.ref;}
             std::array<Vec3,6> localPoints{};for(std::size_t n=0;n<localPoints.size();++n)localPoints[n]=cryo::localPoint(s.frame,points[h][n]);
@@ -340,8 +358,15 @@ void WorldInteractionRuntime::phase(const Context& c) {
             control_[h].pressRef=0;control_[h].press.reset();
             const bool inReach=distance[h]<=p.radius*s.frame.scale&&heldHand_<0&&!t.pending;
             if(!publish(h,t,worldContact,inReach?3:1,c)){clearHand(h);continue;}
+            auto& cue=control_[h];
+            if(cue.hoverRef!=t.ref||distance[h]>(p.radius+3)*s.frame.scale||heldHand_>=0||t.pending)cue.hoverRef=0;
+            if(inReach&&cue.hoverRef==0){
+                cue.hoverRef=t.ref;
+                if(cue.hoverCooldown<=0){gripPulse(h,false);cue.hoverCooldown=.3;}
+            }
             if(inReach&&pressed[h]){heldHand_=h;heldTarget_=i;t.manual=true;grabStart_=t.progress;moved_=false;control_[h].lastInput=cryo::localPoint(s.frame,points[h][0]);
                 if(!publish(h,t,worldContact,6,c)){clearHand(h);heldHand_=heldTarget_=-1;continue;}
+                gripPulse(h,true);control_[h].hoverCooldown=.3;
                 logger::info("World grip acquired profile={} ref={:08X} hand={} distance={:.2f} progress={:.3f}",p.id,t.ref,h,distance[h],t.progress);}
         }
     }

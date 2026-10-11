@@ -33,6 +33,8 @@ private:
     struct Hand {
         bool down{true}, authored{}, visual{}, input{};
         std::uint32_t pressRef{};
+        std::uint32_t hoverRef{};
+        double hoverCooldown{};
         world::Press press{};
         world::Frame raw{};
         world::Vec3 lastInput{};

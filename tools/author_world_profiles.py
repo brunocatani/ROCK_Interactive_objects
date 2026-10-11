@@ -61,7 +61,7 @@ SPECS=[
  profile('redrocket-button','interiors/redrocket/redr_buttonboxnopost.nif','b_Button',[0,-2,0],'Press','Stage2',press_radius=7),
  profile('redrocket-button-post','interiors/redrocket/redr_buttonbox.nif','b_Button',[0,-2,0],'Press','Stage2',press_radius=7),
  profile('elevator-button','interiors/utility/elevator/elevatorbutton01/elevatorbutton01.nif','Button01',[0,-.1,0],'Press','Activate',press_radius=4),
- profile('redrocket-door','interiors/redrocket/doors/redrpeddoor.nif','b_Handle',[7,7,0],rotation=[.5,.5,.5,-.5]),
+ profile('redrocket-door','interiors/redrocket/doors/redrpeddoor.nif','b_Handle',[7,7,0],rotation=[.5,.5,.5,-.5],radius=14),
  profile('water-pump','setdressing/waterpump/waterpump01.nif','PumpHandle01',[0,10.4,-50],'Pump','occupied'),
  profile('safe01','setdressing/safe/safe01.nif','Wheel',[0,-2.5,12],rotation=[H,0,H,0],curl=.12),
  profile('safe-door','setdressing/safe/safedoor01.nif','Wheel',[0,-2.5,12],rotation=[H,0,H,0],curl=.12),
