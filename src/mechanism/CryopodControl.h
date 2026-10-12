@@ -53,7 +53,7 @@ namespace rock_interactive_objects::cryo
 
     class EndpointGate {
     public:
-        [[nodiscard]] std::optional<bool> request(double angle, DoorState native, bool blocked, bool movedByHand) noexcept;
+        [[nodiscard]] std::optional<bool> request(double angle, DoorState native, bool blocked, bool movedByHand, bool released=false) noexcept;
         [[nodiscard]] bool settled(DoorState native, bool blocked) noexcept;
         void cancel() noexcept { pending_ = false; }
         [[nodiscard]] bool pending() const noexcept { return pending_; }

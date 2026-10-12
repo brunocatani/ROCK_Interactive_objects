@@ -62,6 +62,17 @@ int main(){
         check(!gate.request(c::kOpenAngle,c::DoorState::Closed,false,false),"stationary grab activated pod");
         check(!gate.request(c::kOpenAngle*.5,c::DoorState::Closed,false,true),"partial pull activated pod");
         check(!gate.request(c::kOpenAngle,c::DoorState::Closed,true,true),"blocked lever activated pod");
+        c::EndpointGate releaseGate;
+        check(!releaseGate.request(c::kOpenAngle*.49,c::DoorState::Closed,false,true,true),"release below halfway opened pod");
+        check(!releaseGate.request(c::kOpenAngle*.5,c::DoorState::Closed,false,false,true),"stationary release opened pod");
+        check(!releaseGate.request(c::kOpenAngle*.5,c::DoorState::Closed,true,true,true),"blocked midpoint release activated");
+        auto halfOpen=releaseGate.request(c::kOpenAngle*.5,c::DoorState::Closed,false,true,true);
+        check(halfOpen&&*halfOpen,"halfway release did not open");
+        check(!releaseGate.request(c::kOpenAngle,c::DoorState::Closed,false,true,true),"released duplicate opening");
+        check(releaseGate.settled(c::DoorState::Open,false),"halfway request did not settle");
+        check(!releaseGate.request(c::kOpenAngle*.51,c::DoorState::Open,false,true,true),"release before closing midpoint closed pod");
+        auto halfClose=releaseGate.request(c::kOpenAngle*.5,c::DoorState::Open,false,true,true);
+        check(halfClose&&!(*halfClose),"halfway release did not close");
         auto open=gate.request(c::kOpenAngle,c::DoorState::Closed,false,true);check(open&&*open,"opening endpoint not dispatched");
         check(!gate.request(c::kOpenAngle,c::DoorState::Closed,false,true),"duplicate activation");
         check(!gate.settled(c::DoorState::Opening,false),"moving native lever settled");

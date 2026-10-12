@@ -73,10 +73,10 @@ namespace rock_interactive_objects::cryo
         angle_=std::clamp(angle_+delta,kOpenAngle,0.);lastRadial_=radial;return true;
     }
     void HingeDrive::reset(double angle) noexcept { held_=false;angle_=std::isfinite(angle)?std::clamp(angle,kOpenAngle,0.):0;lastRadial_={}; }
-    std::optional<bool> EndpointGate::request(double angle,DoorState native,bool blocked,bool movedByHand) noexcept {
+    std::optional<bool> EndpointGate::request(double angle,DoorState native,bool blocked,bool movedByHand,bool released) noexcept {
         if (pending_||blocked||!movedByHand||!std::isfinite(angle)) return {};
-        if (native==DoorState::Closed && angle<=kOpenAngle+.015) {pending_=true;open_=true;return true;}
-        if (native==DoorState::Open && angle>=-.015) {pending_=true;open_=false;return false;}
+        if (native==DoorState::Closed && angle<=(released?kOpenAngle*.5:kOpenAngle+.015)) {pending_=true;open_=true;return true;}
+        if (native==DoorState::Open && angle>=(released?kOpenAngle*.5:-.015)) {pending_=true;open_=false;return false;}
         return {};
     }
     bool EndpointGate::settled(DoorState native,bool blocked) noexcept {

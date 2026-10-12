@@ -302,7 +302,16 @@ namespace rock_interactive_objects
                 const auto contact=cryo::point(cryo::compose(scene.parent,cryo::leverFrame(drive_.angle())),grips_[hand].contact);
                 const double distance=mechanism::length(palm-contact);
                 if(heldHand_==hand){
-                    if(!down||distance>24){logger::info("Cryopod grip released hand={} angle={:.2f} separation={:.2f}",hand,drive_.angle()*180/3.141592653589793,distance);drive_.release();heldHand_=-1;clearHand(hand);continue;}
+                    if(!down||distance>24){
+                        // Only an intentional button release with valid tracking
+                        // commits halfway travel; separation/ownership loss does not.
+                        const bool towardDesired=native==cryo::DoorState::Closed?drive_.angle()<grabStartAngle_-.02:drive_.angle()>grabStartAngle_+.02;
+                        if(!down&&distance<=24){
+                            if(const auto request=gate_.request(drive_.angle(),native,blocked,movedDuringGrab_&&towardDesired,true)){
+                                queueActivation(*request);manual_=false;
+                            }
+                        }
+                        logger::info("Cryopod grip released hand={} angle={:.2f} separation={:.2f}",hand,drive_.angle()*180/3.141592653589793,distance);drive_.release();heldHand_=-1;clearHand(hand);continue;}
                     if(!gate_.pending()&&!blocked){
                         (void)drive_.move(cryo::localPoint(scene.parent,palm));
                         movedDuringGrab_|=std::abs(drive_.angle()-grabStartAngle_)>.03;
