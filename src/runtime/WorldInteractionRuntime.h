@@ -37,7 +37,7 @@ private:
         double hoverCooldown{};
         world::Press press{};
         world::Frame raw{};
-        world::Vec3 lastInput{};
+        world::Vec3 grabOffset{}; // Raw palm minus source contact at acquisition.
         world::Vec3 previousPalm{};
         bool palmValid{};
     };
@@ -75,5 +75,6 @@ private:
     int heldHand_{-1},heldTarget_{-1};
     double scanDelay_{},grabStart_{};
     bool moved_{};
+    int driveDirection_{};
 };
 }

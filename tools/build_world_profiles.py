@@ -25,7 +25,9 @@ for i,p in enumerate(data['profiles']):
     if not p['bases']:continue
     assert p['id'] not in seen;seen.add(p['id'])
     assert p['kind'] in ('Grab','Press','Pump') and 0<p['radius']<=16 and 0<p['pressRadius']<=16
-    assert len(p['tracks'])<=4 and len(p['fingers'])==15
+    assert len(p['tracks'])<=64 and len(p['fingers'])==15
+    assert 0<=p.get('startingEnd',0)<p.get('settlingStart',1)<=1
+    assert p.get('sourceDuration',1)>0
     prefix=f'p{i}'
     def frames(name,values):
         assert len(values) in (0,15,81)
@@ -38,7 +40,7 @@ for i,p in enumerate(data['profiles']):
     frames(prefix+'contact',p['contactFrames']);frames(prefix+'fingers',p['fingers'])
     frames(prefix+'push',p['pushFrames'])
     lines.append(f'inline constexpr std::array<std::uint32_t,{len(p["bases"])}> {prefix}bases{{'+','.join('0x'+b for b in p['bases'])+'};')
-    profiles.append('{'+','.join([json.dumps(p['id']),json.dumps(p['model']),json.dumps(p.get('sourceHash','')),'Kind::'+p['kind'],prefix+'bases',prefix+'tracks',prefix+'contact',vector(p['contact']),rotation(p['handRotation']),number(p['radius']),number(p['pressRadius']),vector(p['pressAxis']),number(p['pressTravel']),prefix+'fingers',prefix+'push',json.dumps(p['pushNode'])])+'}')
+    profiles.append('{'+','.join([json.dumps(p['id']),json.dumps(p['model']),json.dumps(p.get('sourceHash','')),'Kind::'+p['kind'],prefix+'bases',prefix+'tracks',prefix+'contact',vector(p['contact']),rotation(p['handRotation']),number(p['radius']),number(p['pressRadius']),vector(p['pressAxis']),number(p['pressTravel']),prefix+'fingers',prefix+'push',json.dumps(p['pushNode']),number(p.get('sourceDuration',1)),number(p.get('settlingStart',1)),number(p.get('startingEnd',0)),number(max(500,max(math.sqrt(sum(v*v for v in f['position']))+math.sqrt(sum(v*v for v in p['contact']))*f['scale']+100 for f in p['contactFrames'])))])+'}')
 lines.append(f'inline constexpr std::array<Profile,{len(profiles)}> profiles{{{{'+','.join(profiles)+'}};\n}')
 text='\n'.join(lines)+'\n';output.parent.mkdir(parents=True,exist_ok=True)
 if not output.exists() or output.read_text()!=text:output.write_text(text,encoding='utf-8')

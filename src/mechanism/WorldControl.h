@@ -23,6 +23,10 @@ struct Profile {
     std::span<const Frame> fingers;
     std::span<const Frame> pushFrames; // Moving panel, without handle/wheel rotation.
     std::string_view pushNode;
+    double sourceDuration{1};
+    double settlingStart{1};
+    double startingEnd{};
+    double discoveryRadius{500};
 };
 Frame interpolate(const Frame&,const Frame&,double) noexcept;
 Frame sample(std::span<const Frame>,double) noexcept;
@@ -32,6 +36,8 @@ Frame hand(const Profile&,double,bool left,double handScale,const Frame& root) n
 // Project a hand delta onto the local source path. The neighborhood follows
 // progress, so wheel loops and handle/door stages cannot jump to another lap.
 double advance(const Profile&,double progress,Vec3 handDelta) noexcept;
+// Replay stationary-contact latch/bolt phases at source speed after a directional pull.
+double drive(const Profile&,double progress,Vec3 handDelta,double seconds,int& direction) noexcept;
 double push(const Profile&,double progress,Vec3 contactInModel,Vec3 displacementInModel) noexcept;
 double fit(const Profile&,std::span<const Frame> locals) noexcept;
 struct PressProbe { bool inside{}; double depth{}; };

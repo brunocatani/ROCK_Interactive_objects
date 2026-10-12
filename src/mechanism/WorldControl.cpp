@@ -32,7 +32,7 @@ Frame hand(const Profile& p,double progress,bool left,double scale,const Frame& 
     result.position=cryo::point(part,p.contact)-rotateVector(result.rotation,cryo::palmPoint(grip)*scale);
     return result;
 }
-double advance(const Profile& p,double progress,Vec3 delta) noexcept {
+static double project(const Profile& p,double progress,Vec3 delta,int direction) noexcept {
     if(p.contactFrames.size()<2||!isFinite(delta))return progress;
     const auto target=contact(p,progress)+delta;
     const int segments=static_cast<int>(p.contactFrames.size()-1);
@@ -42,10 +42,40 @@ double advance(const Profile& p,double progress,Vec3 delta) noexcept {
         const auto a=contact(p,double(i)/segments),b=contact(p,double(i+1)/segments),d=b-a;
         const auto len=lengthSquared(d);if(len<1e-9)continue;
         const double t=std::clamp(dot(target-a,d)/len,0.,1.);
+        const auto candidate=(i+t)/segments;
+        if((direction>0&&candidate<progress)||(direction<0&&candidate>progress))continue;
         const double distance=lengthSquared(target-(a+d*t));
-        if(distance<best){best=distance;answer=(i+t)/segments;}
+        if(distance<best){best=distance;answer=candidate;}
     }
     return answer;
+}
+double advance(const Profile& p,double progress,Vec3 delta) noexcept {return project(p,progress,delta,0);}
+double drive(const Profile& p,double progress,Vec3 delta,double seconds,int& direction) noexcept {
+    if(p.contactFrames.size()<2||!isFinite(delta)||!std::isfinite(seconds))return progress;
+    if(lengthSquared(delta)>1e-10&&!(direction&&(progress>=p.settlingStart||progress<=p.startingEnd))){
+        std::array<double,2> score{};const auto origin=contact(p,progress);const int count=int(p.contactFrames.size()-1);
+        for(int sign:{-1,1})for(int i=int((sign<0&&progress>=p.settlingStart?p.settlingStart:progress)*count)+sign;i>=0&&i<=count;i+=sign){
+            const auto displacement=contact(p,double(i)/count)-origin;Vec3 tangent;
+            if(lengthSquared(displacement)<1e-10||!tryNormalize(displacement,tangent))continue;
+            score[sign>0?1:0]=(std::max)(score[sign>0?1:0],dot(delta,tangent));
+        }
+        // Overlapping source arcs must retain the already selected direction.
+        const bool ambiguous=score[0]>0&&score[1]>0&&direction;
+        if(!ambiguous){
+            if(score[1]>0&&score[1]>score[0]+1e-8)direction=1;
+            else if(score[0]>0&&score[0]>score[1]+1e-8)direction=-1;
+        }
+    }
+    const auto projected=project(p,progress,delta,direction);
+    if(direction&&p.sourceDuration>0&&std::isfinite(p.sourceDuration)){
+        const auto count=double(p.contactFrames.size()-1);
+        const auto boundary=std::clamp((direction>0?std::floor(progress*count+1e-7)+1:std::ceil(progress*count-1e-7)-1)/count,0.,1.);
+        if(progress>=p.settlingStart||progress<p.startingEnd||lengthSquared(contact(p,boundary)-contact(p,progress))<1e-6){
+            const auto step=std::clamp(seconds,0.,.1)/p.sourceDuration;
+            return direction>0?(std::min)(boundary,progress+step):(std::max)(boundary,progress-step);
+        }
+    }
+    return projected;
 }
 double fit(const Profile& p,std::span<const Frame> locals) noexcept {
     if(p.tracks.empty()||locals.size()!=p.tracks.size())return 0;

@@ -1,0 +1,1972 @@
+{
+  "format": "vanilla-door-coverage",
+  "scope": "Base Fallout4.esm; not DLC or replacement meshes",
+  "qualification": "DOOR record with native Open/Close source; opening rotation >=45 degrees or translation >=24 game units. Per-reference teleport, lock and activation-block checks also apply at runtime.",
+  "animatedDoorModels": 209,
+  "entries": [
+    {
+      "model": "meshes/furniture/cryopod/cryopod00.nif",
+      "bases": [
+        "001A43F0"
+      ],
+      "status": "excluded",
+      "reason": "dedicated mechanism or excluded prewar fridge"
+    },
+    {
+      "model": "meshes/furniture/cryopod/cryopod02.nif",
+      "bases": [
+        "0007304F"
+      ],
+      "status": "excluded",
+      "reason": "dedicated mechanism or excluded prewar fridge"
+    },
+    {
+      "model": "meshes/furniture/cryopod/cryopodlever01.nif",
+      "bases": [
+        "0019E9AB",
+        "000CEAA1",
+        "000A179D"
+      ],
+      "status": "dedicated cryopod",
+      "reason": "dedicated mechanism or excluded prewar fridge"
+    },
+    {
+      "model": "meshes/setdressing/building/refrigeratorbrokendoor02.nif",
+      "bases": [
+        "000AB71B"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/setdressing/building/refrigeratorbrokendoorlocked.nif",
+      "bases": [
+        "0019CD05"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/setdressing/doors/switchdoors/switchdoorexsmlatch01/switchdoorexsmlatch01.nif",
+      "bases": [
+        "00099C3F",
+        "00094731"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/setdressing/doors/switchdoors/switchdoorexsmlatch01/switchdoorexsmlatch02.nif",
+      "bases": [
+        "000BA4B5",
+        "000BA08B",
+        "000BA08A"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/setdressing/nukacolamachine/nukacoladoor.nif",
+      "bases": [
+        "00055CD8"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/setdressing/playerhouse/playerhouse_kitchenrefrigeratordoor02.nif",
+      "bases": [
+        "000F4735"
+      ],
+      "status": "excluded",
+      "reason": "dedicated mechanism or excluded prewar fridge"
+    },
+    {
+      "model": "meshes/setdressing/playerhouse_ruin/playerhouse_ruin_kitchenrefrigeratordoor01.nif",
+      "bases": [
+        "000AB725",
+        "000AB724",
+        "000AB723",
+        "000AB71F"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/setdressing/playerhouse_ruin/playerhouse_ruin_kitchenrefrigeratordoor03.nif",
+      "bases": [
+        "001A8A30"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/actors/libertyprime/hatch/libertyprimehatch01.nif",
+      "bases": [
+        "0014F69B"
+      ],
+      "status": "excluded",
+      "reason": "dedicated mechanism or excluded prewar fridge"
+    },
+    {
+      "model": "meshes/architecture/buildings/doors/bldgmetalgaragedoorcoma.nif",
+      "bases": [
+        "0005893C",
+        "0004282B"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/architecture/buildings/doors/doorgaragedeco01.nif",
+      "bases": [
+        "000DED31"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/architecture/buildings/doors/resdoor01.nif",
+      "bases": [
+        "0001F8DC"
+      ],
+      "status": "excluded",
+      "reason": "short opening motion"
+    },
+    {
+      "model": "meshes/architecture/buildings/hightech/lobby/hitextlobbysmadoor01.nif",
+      "bases": [
+        "0010227E"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/architecture/buildings/hightech/lobby/hitextlobbysmadoorload01.nif",
+      "bases": [
+        "000938C2",
+        "0006FF48"
+      ],
+      "status": "excluded",
+      "reason": "short opening motion"
+    },
+    {
+      "model": "meshes/architecture/buildings/residential/res01moderncloset door01.nif",
+      "bases": [
+        "000484D2"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/architecture/buildings/residential/res01moderncloset door02.nif",
+      "bases": [
+        "0004A061"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/architecture/buildings/residential/res01moderndoor01.nif",
+      "bases": [
+        "0001DA7F"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/architecture/buildings/residential/res01moderndoor01in.nif",
+      "bases": [
+        "000E50C3"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/architecture/buildings/residential/res01moderndoor01load.nif",
+      "bases": [
+        "0001DA8C"
+      ],
+      "status": "excluded",
+      "reason": "short opening motion"
+    },
+    {
+      "model": "meshes/architecture/buildings/residential/res01moderndoor01rr.nif",
+      "bases": [
+        "00022E01"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/architecture/buildings/residential/res01moderndoor01rrload.nif",
+      "bases": [
+        "00022E03"
+      ],
+      "status": "excluded",
+      "reason": "short opening motion"
+    },
+    {
+      "model": "meshes/architecture/buildings/residential/res01moderndoor02.nif",
+      "bases": [
+        "0001DA80"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/architecture/buildings/residential/res01moderndoor02load.nif",
+      "bases": [
+        "0001DA8D"
+      ],
+      "status": "excluded",
+      "reason": "short opening motion"
+    },
+    {
+      "model": "meshes/architecture/buildings/residential/res01moderndoor02rr.nif",
+      "bases": [
+        "0001DA74"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/architecture/buildings/residential/res01moderndoor02rrload.nif",
+      "bases": [
+        "00022E06"
+      ],
+      "status": "excluded",
+      "reason": "short opening motion"
+    },
+    {
+      "model": "meshes/architecture/buildings/residential/res01moderndoor03.nif",
+      "bases": [
+        "0001DA81"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/architecture/buildings/residential/res01moderndoor03rr.nif",
+      "bases": [
+        "0001DA77"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/architecture/buildings/residential/res01moderndoor05rr.nif",
+      "bases": [
+        "0019C880"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/architecture/buildings/residential/res01modernpocketdoorl01.nif",
+      "bases": [
+        "000484CE"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/architecture/buildings/residential/res01modernpocketdoorr01.nif",
+      "bases": [
+        "000484CC"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/architecture/buildings/smalltown/bldcounterdoor01.nif",
+      "bases": [
+        "000A24BC"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/architecture/bunkers/animated/doors/bunextdoor01.nif",
+      "bases": [
+        "0018E97E"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/architecture/bunkers/animated/doors/bunintelevatorout01.nif",
+      "bases": [
+        "000E5F95"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/architecture/capsules/doors/capsuleextwallexsmldoor01.nif",
+      "bases": [
+        "0001346C"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/architecture/capsules/doors/capsuleextwallexsmrdoor01.nif",
+      "bases": [
+        "0001346D"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/architecture/capsules/doors/capsuleintwallexsmldoor01.nif",
+      "bases": [
+        "0001346E"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/architecture/capsules/doors/capsuleintwallexsmrdoor01.nif",
+      "bases": [
+        "0001346F"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/architecture/diamondcity/dext/dextmaingatedoor01.nif",
+      "bases": [
+        "00077A88"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/architecture/diamondcity/shackrv_ext/diamonddoor01.nif",
+      "bases": [
+        "00000FFF",
+        "0002A837"
+      ],
+      "status": "excluded",
+      "reason": "short opening motion"
+    },
+    {
+      "model": "meshes/architecture/diamondcity/shackrv_ext/diamonddoor02.nif",
+      "bases": [
+        "00000FFC"
+      ],
+      "status": "excluded",
+      "reason": "short opening motion"
+    },
+    {
+      "model": "meshes/architecture/diamondcity/shackrv_ext/diamonddoor03.nif",
+      "bases": [
+        "00000FFD"
+      ],
+      "status": "excluded",
+      "reason": "short opening motion"
+    },
+    {
+      "model": "meshes/architecture/diamondcity/shackrv_ext/diamonddoor04.nif",
+      "bases": [
+        "00000FFE"
+      ],
+      "status": "excluded",
+      "reason": "short opening motion"
+    },
+    {
+      "model": "meshes/architecture/diamondcity/shackrv_ext/diamonddoorrv01.nif",
+      "bases": [
+        "00000FFA"
+      ],
+      "status": "excluded",
+      "reason": "short opening motion"
+    },
+    {
+      "model": "meshes/architecture/diamondcity/shackrv_ext/diamonddoorrv02.nif",
+      "bases": [
+        "00000FFB"
+      ],
+      "status": "excluded",
+      "reason": "short opening motion"
+    },
+    {
+      "model": "meshes/architecture/diamondcity/shackrv_ext/diamonddoorrv03.nif",
+      "bases": [
+        "00000FF8"
+      ],
+      "status": "excluded",
+      "reason": "short opening motion"
+    },
+    {
+      "model": "meshes/architecture/diamondcity/shackrv_ext/diamonddoorrv04.nif",
+      "bases": [
+        "00000FF9"
+      ],
+      "status": "excluded",
+      "reason": "short opening motion"
+    },
+    {
+      "model": "meshes/architecture/diamondcity/shackrv_ext/metaltrapdoor01.nif",
+      "bases": [
+        "00248CCD",
+        "00018FA9"
+      ],
+      "status": "excluded",
+      "reason": "short opening motion"
+    },
+    {
+      "model": "meshes/architecture/diamondcity/shackrv_ext/metaltrapdoorladder01.nif",
+      "bases": [
+        "00246E8B",
+        "0022575A",
+        "0021B658",
+        "000787C5"
+      ],
+      "status": "excluded",
+      "reason": "static"
+    },
+    {
+      "model": "meshes/architecture/diamondcity/shackrv_ext/metaltrapdoorladder02.nif",
+      "bases": [
+        "0018EA20"
+      ],
+      "status": "excluded",
+      "reason": "static"
+    },
+    {
+      "model": "meshes/architecture/generalatomics/genatomicsgianthandydoor01.nif",
+      "bases": [
+        "000F28DF"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/architecture/roof/roofhatch01.nif",
+      "bases": [
+        "0023C79F",
+        "0013AA80",
+        "000E4DF1",
+        "0001F65A"
+      ],
+      "status": "excluded",
+      "reason": "short opening motion"
+    },
+    {
+      "model": "meshes/architecture/roof/roofhatchexplode.nif",
+      "bases": [
+        "00245973",
+        "00035E7F",
+        "00035E81"
+      ],
+      "status": "excluded",
+      "reason": "short opening motion"
+    },
+    {
+      "model": "meshes/architecture/shacks/shackdoor01.nif",
+      "bases": [
+        "000E0BB0",
+        "00052576"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/architecture/unique/bunkerhill/bhmarketgate01.nif",
+      "bases": [
+        "000F0B4D"
+      ],
+      "status": "excluded",
+      "reason": "static"
+    },
+    {
+      "model": "meshes/architecture/unique/bunkerhill/bhmarketgatedoor01.nif",
+      "bases": [
+        "000F0B4F"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/architecture/unique/lighthouse/lighthousedoor01.nif",
+      "bases": [
+        "0022B6BA"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/architecture/unique/salemmuseum/salemmuseumdoor01.nif",
+      "bases": [
+        "0012F0C9"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/architecture/unique/thecastle/castledoorlg01.nif",
+      "bases": [
+        "0021781A"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/architecture/unique/thecastle/castledoorsm01.nif",
+      "bases": [
+        "0021781B"
+      ],
+      "status": "excluded",
+      "reason": "short opening motion"
+    },
+    {
+      "model": "meshes/architecture/unique/trinitychurch/trinitydoor01.nif",
+      "bases": [
+        "001E46B4"
+      ],
+      "status": "excluded",
+      "reason": "short opening motion"
+    },
+    {
+      "model": "meshes/architecture/ussconstitution/constitutiontrapdoor01.nif",
+      "bases": [
+        "000938BF",
+        "000A18E7"
+      ],
+      "status": "excluded",
+      "reason": "short opening motion"
+    },
+    {
+      "model": "meshes/architecture/ussconstitution/constitutiontrapdoor02.nif",
+      "bases": [
+        "000A18EB"
+      ],
+      "status": "excluded",
+      "reason": "short opening motion"
+    },
+    {
+      "model": "meshes/architecture/ussconstitution/constitutiontrapdoorsq01.nif",
+      "bases": [
+        "000A86A5"
+      ],
+      "status": "excluded",
+      "reason": "short opening motion"
+    },
+    {
+      "model": "meshes/architecture/ussconstitution/constitutiontrapdoorsq02.nif",
+      "bases": [
+        "000A86A6"
+      ],
+      "status": "excluded",
+      "reason": "short opening motion"
+    },
+    {
+      "model": "meshes/architecture/warehouse/greenhouse/greenhsdoorsm01.nif",
+      "bases": [
+        "000F4A5F"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/architecture/warehouse/greenhouse/greenhsdoorsm02.nif",
+      "bases": [
+        "000F4A5D"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/architecture/warehouse/warehouseopaque/wrhsdoorsmmetal01opq.nif",
+      "bases": [
+        "001D8807"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/architecture/warehouse/warehouseopaque/wrhsdoorsmmetal02opq.nif",
+      "bases": [
+        "001E1D69",
+        "001D8808"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/architecture/warehouse/wrhsdoormed01.nif",
+      "bases": [
+        "000860AA"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/architecture/warehouse/wrhsdoormed02.nif",
+      "bases": [
+        "000860AC"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/architecture/warehouse/wrhsdoorsmmetal01.nif",
+      "bases": [
+        "00084D7A"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/architecture/warehouse/wrhsdoorsmmetal02.nif",
+      "bases": [
+        "00084D7B"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/autoloadmarker01.nif",
+      "bases": [
+        "0007ECFC",
+        "0001ED77"
+      ],
+      "status": "excluded",
+      "reason": "static"
+    },
+    {
+      "model": "meshes/interiors/building/unique/oldelevator/oldlmetalelevatorout01.nif",
+      "bases": [
+        "000E8DCA",
+        "000E8D8A",
+        "000C861A"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/interiors/building/unique/oldelevator/oldmetalelevatorin01.nif",
+      "bases": [
+        "00245A8D",
+        "000F7C7A",
+        "000F7C5B",
+        "000E8DC7",
+        "000E8D8B",
+        "000C8619"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/interiors/building/woodp/doors/bldwoodpdbdoor01.nif",
+      "bases": [
+        "00056DD8",
+        "000215D4",
+        "00045756",
+        "0001D930"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/interiors/building/woodp/doors/bldwoodpdbdoorload01.nif",
+      "bases": [
+        "00240485",
+        "00056DD9",
+        "0001D931"
+      ],
+      "status": "excluded",
+      "reason": "short opening motion"
+    },
+    {
+      "model": "meshes/interiors/building/woodp/doors/bldwoodpdoor01.nif",
+      "bases": [
+        "0009C706",
+        "000441A9",
+        "00043C94",
+        "0001D92C",
+        "0002A83B"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/interiors/building/woodp/doors/bldwoodpdoor02.nif",
+      "bases": [
+        "0021FD46",
+        "00022563"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/interiors/building/woodp/doors/bldwoodpdoorbroke01.nif",
+      "bases": [
+        "0003615D"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/interiors/building/woodp/doors/bldwoodpdoorbroke02.nif",
+      "bases": [
+        "0003615C"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/interiors/building/woodp/doors/bldwoodpdoorload01.nif",
+      "bases": [
+        "00220FBE",
+        "0001D92F"
+      ],
+      "status": "excluded",
+      "reason": "short opening motion"
+    },
+    {
+      "model": "meshes/interiors/building/woodp/doors/bldwoodpdoorload02.nif",
+      "bases": [
+        "000C971A"
+      ],
+      "status": "excluded",
+      "reason": "short opening motion"
+    },
+    {
+      "model": "meshes/interiors/building/woodp/doors/bldwoodpdoorshutter01.nif",
+      "bases": [
+        "0003E246"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/interiors/diamond/shackinvert/dckitshackinvert26secretdoor01.nif",
+      "bases": [
+        "0011E234"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/interiors/hightech/animated/doors/hitdoorlg01.nif",
+      "bases": [
+        "000F4981",
+        "0004D0CC",
+        "0008158A"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/interiors/hightech/animated/doors/hitdoorlg01load.nif",
+      "bases": [
+        "00249223",
+        "000E1C41"
+      ],
+      "status": "excluded",
+      "reason": "short opening motion"
+    },
+    {
+      "model": "meshes/interiors/hightech/animated/doors/hitdoorsm01.nif",
+      "bases": [
+        "002470C1",
+        "00101310",
+        "000F4980",
+        "00092563",
+        "0003D773"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/interiors/hightech/animated/doors/hitdoorsm01load.nif",
+      "bases": [
+        "00249224",
+        "000E1C42"
+      ],
+      "status": "excluded",
+      "reason": "short opening motion"
+    },
+    {
+      "model": "meshes/interiors/hightech/animated/doors/hitmetalelevatorout01.nif",
+      "bases": [
+        "0002A7A8",
+        "000F7C72",
+        "000F7C5A",
+        "0004AB88"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/interiors/hightech/animated/hitfloorhatch01/hitfloorhatch01.nif",
+      "bases": [
+        "00129A9F"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/interiors/hightech/animated/massfusionelevator01/massfusionelevatordoor01.nif",
+      "bases": [
+        "0015B756"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/interiors/hightech/animated/massfusionelevator01/massfusionelevatorouterdoor01.nif",
+      "bases": [
+        "0013F865"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/interiors/industrial/bgpipein/indbgpipe1waygratedoor01.nif",
+      "bases": [
+        "00146F36"
+      ],
+      "status": "excluded",
+      "reason": "short opening motion"
+    },
+    {
+      "model": "meshes/interiors/industrial/bgpipein/indbgpipe1wayholedoor01.nif",
+      "bases": [
+        "00192D5B"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/interiors/industrial/bgpipein/indbgpipegratedoor01.nif",
+      "bases": [
+        "00198F67",
+        "00192D5A"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/interiors/industrial/doors/indmetaldbdoor01.nif",
+      "bases": [
+        "0008A20C",
+        "00018C7F"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/interiors/industrial/doors/indmetaldbdoorload01.nif",
+      "bases": [
+        "0023EC9A",
+        "00018C8C"
+      ],
+      "status": "excluded",
+      "reason": "short opening motion"
+    },
+    {
+      "model": "meshes/interiors/industrial/doors/indmetaldbdoorpod01.nif",
+      "bases": [
+        "00018C8D"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/interiors/industrial/doors/indmetaldbdoorpodload01.nif",
+      "bases": [
+        "002302FA",
+        "00018C90"
+      ],
+      "status": "excluded",
+      "reason": "short opening motion"
+    },
+    {
+      "model": "meshes/interiors/industrial/doors/indmetaldoor01.nif",
+      "bases": [
+        "0024952C",
+        "00018C93"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/interiors/industrial/doors/indmetaldoor02.nif",
+      "bases": [
+        "0023AC43",
+        "000A1D47",
+        "0007E290"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/interiors/industrial/doors/indmetaldoorhugeleft01.nif",
+      "bases": [
+        "00143D33",
+        "00018C35"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/interiors/industrial/doors/indmetaldoorhugeload01.nif",
+      "bases": [
+        "00018C33"
+      ],
+      "status": "excluded",
+      "reason": "short opening motion"
+    },
+    {
+      "model": "meshes/interiors/industrial/doors/indmetaldoorhugeright01.nif",
+      "bases": [
+        "00143D32",
+        "00018C34"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/interiors/industrial/doors/indmetaldoorload01.nif",
+      "bases": [
+        "0021C3EC",
+        "0009BEC6",
+        "00018C8B"
+      ],
+      "status": "excluded",
+      "reason": "short opening motion"
+    },
+    {
+      "model": "meshes/interiors/industrial/doors/indmetaldoorload02.nif",
+      "bases": [
+        "000C9717"
+      ],
+      "status": "excluded",
+      "reason": "short opening motion"
+    },
+    {
+      "model": "meshes/interiors/industrial/doors/ms13secretdoor01.nif",
+      "bases": [
+        "00058055",
+        "000DD3EB"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/interiors/institute/animated/doors/insdoorsm01.nif",
+      "bases": [
+        "0023D9CC",
+        "000C3609"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/interiors/institute/animated/doors/insdoorsm01thinframe.nif",
+      "bases": [
+        "002115D8"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/interiors/institute/animated/doors/insdoorsmload01.nif",
+      "bases": [
+        "00044A90"
+      ],
+      "status": "excluded",
+      "reason": "short opening motion"
+    },
+    {
+      "model": "meshes/interiors/institute/animated/doors/insdoorsmtohitdoorsm01.nif",
+      "bases": [
+        "00187AEE"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/interiors/institute/main/doors/inscelldoor01.nif",
+      "bases": [
+        "00046D81"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/interiors/institute/main/doors/insglassdoor01.nif",
+      "bases": [
+        "00046D82"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/interiors/institute/main/doors/inshelixdoor01.nif",
+      "bases": [
+        "000B3DF9"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/interiors/institute/main/doors/insoldfusionreactordoor01.nif",
+      "bases": [
+        "00170434"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/interiors/jail/jaildoor01.nif",
+      "bases": [
+        "0020E163",
+        "000E74B8"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/interiors/jail/jaildoorswing01.nif",
+      "bases": [
+        "000E74F4"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/interiors/nautical/animated/natsmrmmissiletube01/natsmrmmissiletubehatch01.nif",
+      "bases": [
+        "00188C86"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/interiors/nautical/smrooms/natdoorsm01.nif",
+      "bases": [
+        "0008C04D",
+        "0017961C"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/interiors/nautical/smrooms/natdoorsm02.nif",
+      "bases": [
+        "00098FDC",
+        "00188C5D"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/interiors/nautical/smrooms/natdoorsmsecure01.nif",
+      "bases": [
+        "001B5CAA"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/interiors/prydwen/prydwenextladder01.nif",
+      "bases": [
+        "0018658B"
+      ],
+      "status": "excluded",
+      "reason": "static"
+    },
+    {
+      "model": "meshes/interiors/prydwen/smrooms/prysmroomladder01.nif",
+      "bases": [
+        "0006E4FD"
+      ],
+      "status": "excluded",
+      "reason": "static"
+    },
+    {
+      "model": "meshes/interiors/redrocket/doors/redrpeddoor.nif",
+      "bases": [
+        "0005632E"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/interiors/steamt/doors/steamtmetaldoor01.nif",
+      "bases": [
+        "000314FA"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/interiors/steamt/doors/steamtmetaldoor02.nif",
+      "bases": [
+        "00095E5E"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/interiors/steamt/doors/steamtmetaldoorload01.nif",
+      "bases": [
+        "000314F9"
+      ],
+      "status": "excluded",
+      "reason": "short opening motion"
+    },
+    {
+      "model": "meshes/interiors/steamt/doors/steamtmetaldoorload02.nif",
+      "bases": [
+        "000C9721"
+      ],
+      "status": "excluded",
+      "reason": "short opening motion"
+    },
+    {
+      "model": "meshes/interiors/submarine/yangtzehatch01.nif",
+      "bases": [
+        "00179618"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/interiors/subway/details/subdoor01left.nif",
+      "bases": [
+        "000DD521"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/interiors/subway/details/subdoor01right.nif",
+      "bases": [
+        "000DD51F"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/interiors/subway/details/subdoor02left.nif",
+      "bases": [
+        "000DD523"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/interiors/subway/details/subdoor02leftload.nif",
+      "bases": [
+        "00240334",
+        "0011684E"
+      ],
+      "status": "excluded",
+      "reason": "short opening motion"
+    },
+    {
+      "model": "meshes/interiors/subway/details/subdoor02right.nif",
+      "bases": [
+        "000DD524"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/interiors/utility/doors/utilmetaldbdoor01.nif",
+      "bases": [
+        "0002278C"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/interiors/utility/doors/utilmetaldbdoorload01.nif",
+      "bases": [
+        "0023855E",
+        "0002278E"
+      ],
+      "status": "excluded",
+      "reason": "short opening motion"
+    },
+    {
+      "model": "meshes/interiors/utility/doors/utilmetaldoor01.nif",
+      "bases": [
+        "000BA89E",
+        "000919E8",
+        "0002279B"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/interiors/utility/doors/utilmetaldoor02.nif",
+      "bases": [
+        "00095E60"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/interiors/utility/doors/utilmetaldoorload01.nif",
+      "bases": [
+        "000AC095",
+        "00022785"
+      ],
+      "status": "excluded",
+      "reason": "short opening motion"
+    },
+    {
+      "model": "meshes/interiors/utility/doors/utilmetaldoorload02.nif",
+      "bases": [
+        "000C971D"
+      ],
+      "status": "excluded",
+      "reason": "short opening motion"
+    },
+    {
+      "model": "meshes/interiors/utility/doors/utilmetaldoorloadbobbis01.nif",
+      "bases": [
+        "00115C0F"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/interiors/utility/doors/utilmetaldoorloadbobbishatch01.nif",
+      "bases": [
+        "00115C0E"
+      ],
+      "status": "excluded",
+      "reason": "short opening motion"
+    },
+    {
+      "model": "meshes/interiors/utility/doors/utilmetalelevatorhatch01.nif",
+      "bases": [
+        "000F7C77",
+        "000E8D8D",
+        "0007B594",
+        "0002281C"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/interiors/utility/doors/utilmetalelevatorin01.nif",
+      "bases": [
+        "001C0FA6",
+        "000A2782",
+        "0009C01F",
+        "000966ED",
+        "000227EB"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/interiors/utility/doors/utilmetalelevatorout01.nif",
+      "bases": [
+        "00111840",
+        "000A2783",
+        "0008BAE4",
+        "00046966",
+        "000227E9"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/interiors/vault/doors/vltdoorres01a.nif",
+      "bases": [
+        "0013B859",
+        "000AC5E9"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/interiors/vault/doors/vltdoorres01b.nif",
+      "bases": [
+        "000AC5EA"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/interiors/vault/doors/vltdoorres01c.nif",
+      "bases": [
+        "000AC5EB"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/interiors/vault/doors/vltdoorres01d.nif",
+      "bases": [
+        "002128AF"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/interiors/vault/doors/vltdoorres01e.nif",
+      "bases": [
+        "002128B0"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/interiors/vault/doors/vltdoorresload01a.nif",
+      "bases": [
+        "000B2614"
+      ],
+      "status": "excluded",
+      "reason": "short opening motion"
+    },
+    {
+      "model": "meshes/interiors/vault/doors/vltdoorresload01b.nif",
+      "bases": [
+        "000B2615"
+      ],
+      "status": "excluded",
+      "reason": "short opening motion"
+    },
+    {
+      "model": "meshes/interiors/vault/doors/vltdoorresload01c.nif",
+      "bases": [
+        "002128AE",
+        "0017E1EA"
+      ],
+      "status": "excluded",
+      "reason": "short opening motion"
+    },
+    {
+      "model": "meshes/interiors/vault/elevator/vltelevatorcarhatchdoor.nif",
+      "bases": [
+        "00183366",
+        "0014399E"
+      ],
+      "status": "excluded",
+      "reason": "static"
+    },
+    {
+      "model": "meshes/interiors/vault/elevator/vltelevatordoor02.nif",
+      "bases": [
+        "00183356",
+        "0013FECD",
+        "0013C37D"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/interiors/vault/elevator/vltelevatordoorcarint02.nif",
+      "bases": [
+        "00183355",
+        "0013FECB",
+        "0013C37E"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/interiors/vault/setdressing/vltgearcontrol01.nif",
+      "bases": [
+        "0001ED79"
+      ],
+      "status": "excluded",
+      "reason": "static"
+    },
+    {
+      "model": "meshes/interiors/vault/vault111/doors/v111door01.nif",
+      "bases": [
+        "000244EE",
+        "0001ED7E"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/interiors/vault/vault111/doors/v111doorspecial01.nif",
+      "bases": [
+        "0004D9C1"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/marker_prison.nif",
+      "bases": [
+        "00000004"
+      ],
+      "status": "excluded",
+      "reason": "static"
+    },
+    {
+      "model": "meshes/markers/special/invisibledoor01.nif",
+      "bases": [
+        "0022B60D",
+        "00044A68",
+        "001A8458",
+        "00148B64"
+      ],
+      "status": "excluded",
+      "reason": "static"
+    },
+    {
+      "model": "meshes/props/gildedgrasshopper/gildedgrasshopper.nif",
+      "bases": [
+        "0014A190"
+      ],
+      "status": "excluded",
+      "reason": "static"
+    },
+    {
+      "model": "meshes/setdressing/animated/circuitbreaker01/circuitbreakerlid01.nif",
+      "bases": [
+        "0019DFE3",
+        "0014F725",
+        "00108651",
+        "0010798D"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/setdressing/building/stalls/brstalldoor01.nif",
+      "bases": [
+        "00080265"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/setdressing/building/stalls/brstalldoor02.nif",
+      "bases": [
+        "00080264"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/setdressing/concmuseum/museumexhibitmasscaredoor01.nif",
+      "bases": [
+        "00021F42"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/setdressing/containers/prewar_locker_door01.nif",
+      "bases": [
+        "0011EB60"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/setdressing/cryo_case/cryogun_case01.nif",
+      "bases": [
+        "0018F311"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/setdressing/diner/dinerdoorsingle01.nif",
+      "bases": [
+        "00035D06"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/setdressing/diner/dinerdoorsingle02.nif",
+      "bases": [
+        "0007D629"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/setdressing/doors/metalgatefancy01.nif",
+      "bases": [
+        "0001CB71"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/setdressing/doors/metalmeshdoorsm01.nif",
+      "bases": [
+        "000E6912"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/setdressing/doors/metalmeshdoorsm02.nif",
+      "bases": [
+        "000E6913"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/setdressing/doors/paintedwooddoor01.nif",
+      "bases": [
+        "0024959A",
+        "002408B6",
+        "0019EFCA",
+        "0019EFC9",
+        "0019EFC8",
+        "0019EFC2"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/setdressing/doors/paintedwooddoordouble01.nif",
+      "bases": [
+        "001C3315"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/setdressing/doors/paintedwooddoordoubleload01.nif",
+      "bases": [
+        "002404DB",
+        "00077D00",
+        "00077CFF",
+        "00077CFE",
+        "00077CFC"
+      ],
+      "status": "excluded",
+      "reason": "short opening motion"
+    },
+    {
+      "model": "meshes/setdressing/doors/paintedwooddoorload01.nif",
+      "bases": [
+        "002404DC",
+        "001A6663",
+        "001A6662",
+        "001A6661",
+        "001A665F"
+      ],
+      "status": "excluded",
+      "reason": "short opening motion"
+    },
+    {
+      "model": "meshes/setdressing/doors/paintedwooddoorload02.nif",
+      "bases": [
+        "001BED86",
+        "001BED85",
+        "001BED84",
+        "001BED7F"
+      ],
+      "status": "excluded",
+      "reason": "short opening motion"
+    },
+    {
+      "model": "meshes/setdressing/doors/paintedwooddoorwin01.nif",
+      "bases": [
+        "0019EFCD",
+        "0019EFCC",
+        "0019EFCB",
+        "0019EFC3"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/setdressing/doors/paintedwooddoorwinload01.nif",
+      "bases": [
+        "0019EFD0",
+        "0019EFCF",
+        "0019EFCE",
+        "0019EFC4"
+      ],
+      "status": "excluded",
+      "reason": "short opening motion"
+    },
+    {
+      "model": "meshes/setdressing/doors/paintedwooddoorwinload02.nif",
+      "bases": [
+        "001BED83",
+        "001BED82",
+        "001BED81",
+        "001BED80"
+      ],
+      "status": "excluded",
+      "reason": "short opening motion"
+    },
+    {
+      "model": "meshes/setdressing/doors/workshop_bldwoodpdoor01.nif",
+      "bases": [
+        "00249E99"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/setdressing/doors/workshop_bldwoodpdoor02.nif",
+      "bases": [
+        "00249E9A"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/setdressing/doors/workshop_bldwoodpdoorbroke01.nif",
+      "bases": [
+        "00249EA1"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/setdressing/doors/workshop_bldwoodpdoorbroke02.nif",
+      "bases": [
+        "00249E9F"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/setdressing/doors/workshop_indmetaldoor01.nif",
+      "bases": [
+        "00249E9D"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/setdressing/doors/workshop_metalmeshdoorsm01.nif",
+      "bases": [
+        "00249E98"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/setdressing/doors/workshop_steamtmetaldoor01.nif",
+      "bases": [
+        "00249EA3"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/setdressing/doors/workshop_utilmetaldoor01.nif",
+      "bases": [
+        "00249EA5"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/setdressing/falloutshelter/falloutshelter.nif",
+      "bases": [
+        "00184FD0",
+        "0004AA97"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/setdressing/federalistfurniture/federalistbookcasedoor01.nif",
+      "bases": [
+        "001005F7"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/setdressing/federalistfurniture/federalistdisplayboxmidtallintactlid01.nif",
+      "bases": [
+        "001C9052"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/setdressing/federalistfurniture/federalistdisplayboxwallshortintactlid01.nif",
+      "bases": [
+        "0018EA4D"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/setdressing/fencesgrates/beachfence_gate01.nif",
+      "bases": [
+        "000B2417"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/setdressing/fencesgrates/deerfence_gate01.nif",
+      "bases": [
+        "0006D345"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/setdressing/fencesgrates/fencechainlinkgate01.nif",
+      "bases": [
+        "00004E46"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/setdressing/fencesgrates/fencechainlinkgate02.nif",
+      "bases": [
+        "0002C1BB"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/setdressing/fencesgrates/fencechainlinkgatelarge01.nif",
+      "bases": [
+        "0005E56B"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/setdressing/fencesgrates/fencechainlinkgatelarge02.nif",
+      "bases": [
+        "0005E577"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/setdressing/fencesgrates/fencechainlinkgatestandalone01.nif",
+      "bases": [
+        "00111319"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/setdressing/fencesgrates/picketfence/picketfenceb_gate01.nif",
+      "bases": [
+        "00075314"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/setdressing/fencesgrates/workshop_deerfence_gate.nif",
+      "bases": [
+        "0022C661"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/setdressing/fusebox/fusebox_lid.nif",
+      "bases": [
+        "001C244D",
+        "000C4F64"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/setdressing/institute/instituteshower01.nif",
+      "bases": [
+        "000FA3EB"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/setdressing/junkwalls/junkwallgate01.nif",
+      "bases": [
+        "001B5F15",
+        "000CE94B"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/setdressing/ladders/laddermetalshort01.nif",
+      "bases": [
+        "0001D2FA"
+      ],
+      "status": "excluded",
+      "reason": "static"
+    },
+    {
+      "model": "meshes/setdressing/ladders/laddermetaltall01.nif",
+      "bases": [
+        "0001D2F9"
+      ],
+      "status": "excluded",
+      "reason": "static"
+    },
+    {
+      "model": "meshes/setdressing/office/terminalwall01.nif",
+      "bases": [
+        "000BE153",
+        "000BE141",
+        "000BE130"
+      ],
+      "status": "excluded",
+      "reason": "controllers"
+    },
+    {
+      "model": "meshes/setdressing/powerbox/powerbox_activator_lid.nif",
+      "bases": [
+        "0005260F"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/setdressing/railroad/rrboxcardoor01.nif",
+      "bases": [
+        "00068D6C",
+        "00068D64"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/setdressing/railroad/rrmegasecuritydoor01.nif",
+      "bases": [
+        "001B4A3F",
+        "00085473",
+        "000F4BEC"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/setdressing/railroad/rrsecretdoorbrick01.nif",
+      "bases": [
+        "000F4BF1"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/setdressing/safe/safedoor01.nif",
+      "bases": [
+        "0007C702"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/setdressing/sidewalkclutter/roadmanholedoor01.nif",
+      "bases": [
+        "00221192",
+        "0003450B"
+      ],
+      "status": "excluded",
+      "reason": "short opening motion"
+    },
+    {
+      "model": "meshes/setdressing/temp/tempnukacoladoor01.nif",
+      "bases": [
+        "0002271C"
+      ],
+      "status": "excluded",
+      "reason": "missing"
+    },
+    {
+      "model": "meshes/setdressing/woodfurniturefancy/fancybureaudoor01.nif",
+      "bases": [
+        "0009F427"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/setdressing/woodfurniturefancy/fancycuriodoors01.nif",
+      "bases": [
+        "0009FE5A"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/test/tempbldwoodpdbdoor01.nif",
+      "bases": [
+        "00022DC6"
+      ],
+      "status": "excluded",
+      "reason": "missing"
+    },
+    {
+      "model": "meshes/translatingplatform01.nif",
+      "bases": [
+        "00022A75"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/vehicles/automotive/truckdoor01.nif",
+      "bases": [
+        "0010873E"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/vehicles/monorail/monorailcardoorcockpit02.nif",
+      "bases": [
+        "001ABC8A"
+      ],
+      "status": "authored",
+      "reason": null
+    },
+    {
+      "model": "meshes/vehicles/vertibird/vertibird01.nif",
+      "bases": [
+        "0001B35D"
+      ],
+      "status": "excluded",
+      "reason": "static"
+    },
+    {
+      "model": "meshes/vehicles/vertibird/vertibird02.nif",
+      "bases": [
+        "0001B35E"
+      ],
+      "status": "excluded",
+      "reason": "static"
+    }
+  ],
+  "diamondCityLift": {
+    "controller": "00142368",
+    "groundAndUpperCalls": [
+      "00140BD3",
+      "00140BD9"
+    ],
+    "callBase": "00065F71",
+    "platformControl": "00140BDA",
+    "platformControlBase": "00065F72",
+    "nativeActivation": true,
+    "scriptContract": "Verified shipped DiamondCityElevatorScript registers remote OnActivate for the bottom, top and platform buttons; Default1StateActivator plays the button animation. Existing WaitingForActivation/donothing states retain travel authority."
+  },
+  "newProfiles": 150,
+  "newDoorModels": 147,
+  "newButtonModels": 3
+}

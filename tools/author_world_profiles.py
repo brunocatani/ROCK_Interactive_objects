@@ -107,7 +107,7 @@ def capture(spec):
             return compose(world(path.rsplit('/',1)[0]),local) if '/' in path else local
         root_path=dest_names[spec['part']]['path'].split('/')[0]
         contacts.append(compose(inverse(world(root_path)),world(dest_names[spec['part']]['path'])))
-        panel=next((name for name in ['b_Door','B_Hatch','Door','B_DOOR'] if name in dest_names),spec['part'])
+        panel=spec.get('panel') or next((name for name in ['b_Door','B_Hatch','Door','B_DOOR'] if name in dest_names),spec['part'])
         panels.append(compose(inverse(world(root_path)),world(dest_names[panel]['path'])))
     # Buttons and pumps use only the outward -> deepest stroke, then physical
     # reversal evaluates the same source motion backwards, not the return timer.
@@ -147,4 +147,6 @@ if __name__=='__main__':
             p['fingers'].append({'position':b['translate'],'rotation':slerp(closed,opened,p['curl']),'scale':1})
         profiles.append(p);print(p['id'],list(p['tracks']),p['pressTravel'],p['sampleEndFraction'],flush=True)
     output=ROOT/'data/world-profiles.json'
+    if output.exists():
+        profiles.extend(p for p in json.loads(output.read_text())['profiles'] if p.get('expandedVanilla'))
     output.write_text(json.dumps({'format':'rock-world-profiles','version':1,'profiles':profiles},indent=2),encoding='utf-8')

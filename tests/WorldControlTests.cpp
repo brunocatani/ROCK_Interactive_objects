@@ -27,6 +27,7 @@ int main(){try{
     for(int i=0;i<30;++i)check(!press.update(false,-10,1,.01),"withdrawn hand fired button");
     check(press.progress==0,"unheld button did not spring back");
     const w::Frame root{{100,-200,40},m::fromUnitAxisAngle({0,0,1},1.2),1.7};
+    bool allPaths=true;
     for(const auto& p:w::authored::profiles){
         check(!p.tracks.empty()&&p.fingers.size()==15&&p.contactFrames.size()==81&&p.pushFrames.size()==(p.kind==w::Kind::Grab?81:0),"bad compiled profile");
         for(const auto& track:p.tracks){check(track.samples.size()==81,"partial track");for(const auto& f:track.samples)check(c::valid(f),"invalid source frame");}
@@ -48,12 +49,25 @@ int main(){try{
         }
         // Follow the authored contact forward and backward, including compound
         // wheel/door motion. This catches a contact accidentally on a hinge axis.
-        double progress=0;auto previous=w::contact(p,0);
-        for(int i=1;i<=80;++i){auto next=w::contact(p,double(i)/80);progress=w::advance(p,progress,next-previous);previous=next;}
-        check(progress>.98,"source path cannot be driven forward");
-        for(int i=79;i>=0;--i){auto next=w::contact(p,double(i)/80);progress=w::advance(p,progress,next-previous);previous=next;}
-        check(progress<.02,"source path cannot be driven backward");
+        double progress=0;int direction=0;
+        check(w::drive(p,0,{},.05,direction)==0,"stationary acquisition started source motion");
+        auto stroke=[&](int sign){
+            const auto origin=w::contact(p,progress);
+            for(int i=int((sign<0&&progress>=p.settlingStart?p.settlingStart:progress)*80)+sign;i>=0&&i<=80;i+=sign){const auto delta=w::contact(p,double(i)/80)-origin;if(m::length(delta)>1)return delta;}
+            return w::Vec3{};
+        };
+        auto previous=w::contact(p,0);
+        for(int i=1;i<=80;++i){auto next=w::contact(p,double(i)/80);auto delta=next-previous;if(!direction&&m::length(delta)<.001)delta=stroke(1);const int steps=std::max(1,int(std::ceil(p.sourceDuration/80/.05)));for(int n=0;n<steps;++n)progress=w::drive(p,progress,previous+(next-previous)*(double(n+1)/steps)-w::contact(p,progress)+(direction?w::Vec3{}:delta),p.sourceDuration/80/steps,direction);previous=next;}
+        for(int i=0;i<6000&&progress<.999999;++i){auto before=progress;progress=w::drive(p,progress,{},.05,direction);if(progress==before)break;}
+        if(progress<=.98){std::cerr<<p.id<<" forward stopped at "<<progress<<" direction="<<direction<<'\n';allPaths=false;}
+        direction=0;
+        (void)w::drive(p,progress,stroke(-1),0,direction);
+        previous=w::contact(p,1);
+        for(int i=79;i>=0;--i){auto next=w::contact(p,double(i)/80);auto delta=next-previous;if(!direction&&m::length(delta)<.001)delta=stroke(-1);const int steps=std::max(1,int(std::ceil(p.sourceDuration/80/.05)));for(int n=0;n<steps;++n)progress=w::drive(p,progress,previous+(next-previous)*(double(n+1)/steps)-w::contact(p,progress)+(direction?w::Vec3{}:delta),p.sourceDuration/80/steps,direction);previous=next;}
+        for(int i=0;i<6000&&progress>1e-6;++i){auto before=progress;progress=w::drive(p,progress,{},.05,direction);if(progress==before)break;}
+        if(progress>=.02){std::cerr<<p.id<<" backward stopped at "<<progress<<" direction="<<direction<<'\n';allPaths=false;}
         check(w::advance(p,progress,{})==progress,"stationary hand moved mechanism");
     }
+    check(allPaths,"source paths cannot be fully driven");
     std::cout<<"PASS physical press/rearm, all authored forward/reverse paths, mirrored contacts and scaled instances\n";return 0;
 }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}

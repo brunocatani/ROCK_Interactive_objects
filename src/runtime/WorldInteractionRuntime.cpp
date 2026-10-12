@@ -71,8 +71,8 @@ struct WorldInteractionRuntime::Scene {
     RE::TESObjectREFR* ref{};
     RE::NiAVObject* root{};
     Frame frame{};
-    std::array<RE::NiAVObject*,4> tracks{};
-    std::array<Frame,4> locals{};
+    std::array<RE::NiAVObject*,64> tracks{};
+    std::array<Frame,64> locals{};
     std::array<RE::NiAVObject*,128> nodes{};std::size_t count{};
     std::array<bool,128> updateWorld{};
     std::uint32_t pushBody{native_physics::kInvalidBodyId};
@@ -160,6 +160,9 @@ void WorldInteractionRuntime::considerReference(std::uint32_t id) {
     auto* ref=RE::TESForm::GetFormByID<RE::TESObjectREFR>(id);if(!ref||!ref->GetObjectReference())return;
     const auto base=ref->GetObjectReference()->GetFormID();
     for(const auto& p:world::authored::profiles){if(std::find(p.bases.begin(),p.bases.end(),base)==p.bases.end())continue;
+        const auto* player=RE::PlayerCharacter::GetSingleton();if(!player)return;
+        const auto delta=ref->GetPosition()-player->GetPosition();
+        if(delta.x*delta.x+delta.y*delta.y+delta.z*delta.z>p.discoveryRadius*p.discoveryRadius)return;
         if(!allows(ref,p))return;
         auto slot=std::find_if(targets_.begin(),targets_.end(),[](const auto& t){return !t.ref;});if(slot==targets_.end())return;
         *slot={id,&p};logger::info("World target discovered profile={} ref={:08X}",p.id,id);return;}
@@ -170,7 +173,6 @@ void WorldInteractionRuntime::scan() {
     if(scanDelay_>0)return;
     const auto count=cell->references.size();
     for(int budget=0;budget<64&&scanCursor_<count;++budget,++scanCursor_){const auto& owned=cell->references[static_cast<std::uint32_t>(scanCursor_)];auto* ref=owned.get();if(!ref||!ref->GetObjectReference())continue;
-        const auto delta=ref->GetPosition()-player->GetPosition();if(delta.x*delta.x+delta.y*delta.y+delta.z*delta.z>400.f*400.f)continue;
         considerReference(ref->GetFormID());
     }
     if(scanCursor_>=count){scanCursor_=0;scanDelay_=2;}
@@ -200,7 +202,7 @@ void WorldInteractionRuntime::activate(const Target& target,bool open) {
         struct Action {std::uint32_t ref;const Profile* profile;bool open;std::uintptr_t root;bool accepted{};};Action action{ref,profile,open,root};
         ownActivation=true;
         const auto result=native_runtime::guardedInvoke([](void* value) noexcept {auto& a=*static_cast<Action*>(value);auto* ref=RE::TESForm::GetFormByID<RE::TESObjectREFR>(a.ref);auto* player=RE::PlayerCharacter::GetSingleton();if(!allows(ref,*a.profile)||reinterpret_cast<std::uintptr_t>(ref->Get3D())!=a.root||!player)return;
-            const auto delta=ref->GetPosition()-player->GetPosition();if(delta.x*delta.x+delta.y*delta.y+delta.z*delta.z>500.f*500.f)return;
+            const auto delta=ref->GetPosition()-player->GetPosition();if(delta.x*delta.x+delta.y*delta.y+delta.z*delta.z>a.profile->discoveryRadius*a.profile->discoveryRadius)return;
             const auto base=REL::Module::get().base();using Blocked=bool(*)(RE::TESObjectREFR*);if(reinterpret_cast<Blocked>(base+0x3F49E0)(ref))return;
             if(ref->GetObjectReference()->Is(RE::ENUM_FORM_ID::kDOOR)){using State=std::uint32_t(*)(RE::TESObjectREFR*);const auto s=reinterpret_cast<State>(base+0x14A5E0)(ref);if(s==(a.open?1u:3u)){a.accepted=true;return;}if(s!=(a.open?3u:1u))return;}
             using Activate=bool(*)(RE::TESObjectREFR*,RE::TESObjectREFR*,RE::TESBoundObject*,std::int32_t,bool,bool,bool);
@@ -282,7 +284,7 @@ void WorldInteractionRuntime::phase(const Context& c) {
             if(heldTarget_==static_cast<int>(i)){clearHand(heldHand_);heldHand_=heldTarget_=-1;}
             t.progress=world::fit(*t.profile,std::span(s.locals).first(t.profile->tracks.size()));t.activationOpen=t.progress>.9;t.root=reinterpret_cast<std::uintptr_t>(s.root);t.initialized=true;t.manual=false;logger::info("World target ready profile={} ref={:08X} progress={:.3f} pushBody={:X}",t.profile->id,t.ref,t.progress,s.pushBody);}
         if(heldTarget_!=static_cast<int>(i)&&valid[0]&&valid[1]&&
-            mechanism::length(s.frame.position-control_[0].raw.position)>500&&mechanism::length(s.frame.position-control_[1].raw.position)>500){t={};continue;}
+            mechanism::length(cryo::point(s.frame,world::contact(*t.profile,t.progress))-control_[0].raw.position)>500&&mechanism::length(cryo::point(s.frame,world::contact(*t.profile,t.progress))-control_[1].raw.position)>500){t={};continue;}
         const auto native=static_cast<std::uint32_t>(info.openState);
         if(t.pending){t.pendingAge+=c.deltaSeconds;if(native==(t.desiredOpen?1u:3u)){t.pending=false;}else if(t.pendingAge>10){logger::warn("World native state wait expired ref={:08X}",t.ref);t.pending=false;t.manual=false;}}
         else if(t.nativeState&&native!=t.nativeState&&heldTarget_!=static_cast<int>(i)){t.manual=false;t.progress=world::fit(*t.profile,std::span(s.locals).first(t.profile->tracks.size()));}
@@ -293,7 +295,7 @@ void WorldInteractionRuntime::phase(const Context& c) {
     if(heldHand_>=0){const int h=heldHand_,i=heldTarget_;auto& t=targets_[i];auto& s=scenes[i];
         if(!valid[h]||!free[h]||!control_[h].down||!admitted[i]||mechanism::length(points[h][0]-cryo::point(s.frame,world::contact(*t.profile,t.progress)))>32){
             logger::info("World grip released ref={:08X} progress={:.3f}",t.ref,t.progress);clearHand(h);heldHand_=heldTarget_=-1;
-        }else{auto position=cryo::localPoint(s.frame,points[h][0]);if(!t.pending){t.progress=world::advance(*t.profile,t.progress,position-control_[h].lastInput);moved_|=std::abs(t.progress-grabStart_)>.015;}control_[h].lastInput=position;
+        }else{auto position=cryo::localPoint(s.frame,points[h][0]);if(!t.pending){t.progress=world::drive(*t.profile,t.progress,position-control_[h].grabOffset-world::contact(*t.profile,t.progress),c.deltaSeconds,driveDirection_);moved_|=std::abs(t.progress-grabStart_)>.015;}
             if(!publish(h,t,cryo::point(s.frame,world::contact(*t.profile,t.progress)),6,c)){clearHand(h);heldHand_=heldTarget_=-1;}
             else if(t.profile->kind==world::Kind::Grab&&moved_&&!t.pending&&
                 ((t.progress>=.99&&(t.nativeState==3||(t.nativeState==0&&!t.activationOpen)))||
@@ -364,7 +366,7 @@ void WorldInteractionRuntime::phase(const Context& c) {
                 cue.hoverRef=t.ref;
                 if(cue.hoverCooldown<=0){gripPulse(h,false);cue.hoverCooldown=.3;}
             }
-            if(inReach&&pressed[h]){heldHand_=h;heldTarget_=i;t.manual=true;grabStart_=t.progress;moved_=false;control_[h].lastInput=cryo::localPoint(s.frame,points[h][0]);
+            if(inReach&&pressed[h]){heldHand_=h;heldTarget_=i;t.manual=true;grabStart_=t.progress;moved_=false;driveDirection_=0;control_[h].grabOffset=cryo::localPoint(s.frame,points[h][0])-world::contact(p,t.progress);
                 if(!publish(h,t,worldContact,6,c)){clearHand(h);heldHand_=heldTarget_=-1;continue;}
                 gripPulse(h,true);control_[h].hoverCooldown=.3;
                 logger::info("World grip acquired profile={} ref={:08X} hand={} distance={:.2f} progress={:.3f}",p.id,t.ref,h,distance[h],t.progress);}

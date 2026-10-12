@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 4.2)
 
 set(NAME "ROCK_Interactive_objects")
 set(FRIENDLY_NAME "ROCK Interactive Objects")
-set(VERSION 0.5.4)
+set(VERSION 0.6.0)
 
 set(ROOT_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
 set(SOURCE_DIR "${ROOT_DIR}/src")
