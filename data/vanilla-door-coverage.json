@@ -339,8 +339,8 @@
       "bases": [
         "00077A88"
       ],
-      "status": "authored",
-      "reason": null
+      "status": "excluded",
+      "reason": "Owner excluded direct grabbing; this is the gate itself, not a control panel."
     },
     {
       "model": "meshes/architecture/diamondcity/shackrv_ext/diamonddoor01.nif",
@@ -1967,6 +1967,6 @@
     "scriptContract": "Verified shipped DiamondCityElevatorScript registers remote OnActivate for the bottom, top and platform buttons; Default1StateActivator plays the button animation. Existing WaitingForActivation/donothing states retain travel authority."
   },
   "newProfiles": 150,
-  "newDoorModels": 147,
+  "newDoorModels": 146,
   "newButtonModels": 3
 }

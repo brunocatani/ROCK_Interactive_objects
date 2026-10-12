@@ -22,7 +22,7 @@ profiles=[];seen=set()
 for i,p in enumerate(data['profiles']):
     # Archive-only motion sources remain authoring references; their retargeted
     # placed variants below are the live runtime registrations.
-    if not p['bases']:continue
+    if not p['bases'] or not p.get('enabled',True):continue
     assert p['id'] not in seen;seen.add(p['id'])
     assert p['kind'] in ('Grab','Press','Pump') and 0<p['radius']<=16 and 0<p['pressRadius']<=16
     assert len(p['tracks'])<=64 and len(p['fingers'])==15

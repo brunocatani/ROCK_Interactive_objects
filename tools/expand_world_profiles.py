@@ -42,6 +42,7 @@ def finalize_motion(p,evidence,motion):
  # Hold the panel at its handle surface. Its latch/bolt tracks continue playing,
  # while a spinning handle cannot alias multiple laps onto one hand position.
  contactWorld=point(p['contactFrames'][0],p['contact']);p['contact']=point(inverse(p['pushFrames'][0]),contactWorld);p['contactFrames']=p['pushFrames'];p['placement']+='; panel-driven'
+ if giant:p['enabled']=False;p['disabledReason']='Owner excluded direct grabbing of the scripted entrance gate.'
  if giant:p['contact']=[44.75,32.94,-220];p['placement']='main gate lower face, native Gate:10 bounds'
  points=[point(f,p['contact']) for f in p['contactFrames']];extent=max(math.dist(points[0],v) for v in points)
  p['startingEnd']=next((i/80 for i in range(80) if math.dist(points[0],points[i])>extent*.005),0)

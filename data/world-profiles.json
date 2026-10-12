@@ -192167,7 +192167,9 @@
       "expandedVanilla": true,
       "placement": "main gate lower face, native Gate:10 bounds",
       "settlingStart": 0.775,
-      "startingEnd": 0.125
+      "startingEnd": 0.125,
+      "enabled": false,
+      "disabledReason": "Excluded by owner: the gate itself has no physical control panel; leave its scripted entrance behavior native."
     },
     {
       "id": "vanilla-genatomicsgianthandydoor01",
