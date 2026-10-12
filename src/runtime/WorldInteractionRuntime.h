@@ -30,6 +30,11 @@ private:
         std::uint32_t nativeState{};
         double pendingAge{};
         int pushSettleDirection{};
+        double buttonProgress{};
+        bool completed{};
+        bool graphStarted{},graphReady{};
+        double graphAge{};
+        std::uint32_t graphTicket{};
     };
     struct Hand {
         bool down{true}, authored{}, visual{}, input{};
@@ -53,6 +58,7 @@ private:
     bool publish(int,const Target&,world::Vec3,std::uint32_t,const Context&);
     void present(int,const Target&,const Scene&,const Context&);
     void activate(const Target&,bool open);
+    void primeCover(std::size_t);
     static void resolve(void*) noexcept;
     static void write(void*) noexcept;
     rock::api::Client client_;
@@ -71,6 +77,8 @@ private:
     std::atomic<std::uint32_t> rejectedRef_{};
     std::array<std::uint32_t,3> generations_{};
     std::array<Target,32> targets_{};
+    std::array<std::atomic_uint64_t,32> graphReplies_{};
+    std::uint32_t graphTicket_{};
     std::array<Hand,2> control_{};
     std::uint32_t cell_{};
     std::size_t scanCursor_{};

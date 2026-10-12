@@ -30,6 +30,19 @@ int main(){try{
     bool allPaths=true;
     for(const auto& original:w::authored::profiles){
       check(!w::pushAllowed(original,0),"resting closed panel accepted a push");
+      if(original.kind==w::Kind::CoveredButton){
+        check(!w::buttonAccessible(original,0)&&!w::buttonAccessible(original,original.coverClearance-.001),"covered button admitted an obstructed press");
+        check(w::buttonAccessible(original,original.coverClearance)&&w::buttonAccessible(original,1),"exposed button inaccessible");
+        const auto button=w::buttonProfile(original);w::Press press;
+        const auto origin=w::contact(button,0);std::array<w::Vec3,1> finger{origin+button.pressAxis*button.pressTravel};
+        auto probe=w::probe(button,finger);
+        check(!press.update(probe.inside,probe.depth,button.pressTravel,.01),"opening cover onto hand fired button");
+        finger[0]=origin-button.pressAxis*3;probe=w::probe(button,finger);press.update(probe.inside,probe.depth,button.pressTravel,.01);
+        finger[0]=origin+button.pressAxis*button.pressTravel;probe=w::probe(button,finger);
+        check(press.update(probe.inside,probe.depth,button.pressTravel,.01),"exposed native button stroke did not fire");
+        check(!press.update(probe.inside,probe.depth,button.pressTravel,.01),"holding vault button repeated activation");
+        check(w::contact(button,1).z<w::contact(button,0).z,"vault button native press direction inverted");
+      }
       if(original.kind==w::Kind::Grab){check(!w::pushAllowed(original,original.startingEnd),"latched source phase accepted a push");check(w::pushAllowed(original,1),"open panel cannot be pushed closed");}
       for(std::size_t site=0;site<std::max(std::size_t(1),original.grabSites.size());++site){
         const auto p=w::atSite(original,site);

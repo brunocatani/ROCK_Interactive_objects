@@ -24,10 +24,13 @@ for i,p in enumerate(data['profiles']):
     # placed variants below are the live runtime registrations.
     if not p['bases'] or not p.get('enabled',True):continue
     assert p['id'] not in seen;seen.add(p['id'])
-    assert p['kind'] in ('Grab','Press','Pump') and 0<p['radius']<=16 and 0<p['pressRadius']<=16
+    assert p['kind'] in ('Grab','Press','Pump','CoveredButton') and 0<p['radius']<=16 and 0<p['pressRadius']<=16
     assert len(p['tracks'])<=64 and len(p['fingers'])==15
     assert 0<=p.get('startingEnd',0)<p.get('settlingStart',1)<=1
     assert p.get('sourceDuration',1)>0
+    if p['kind']=='CoveredButton':
+        assert set(p['tracks'])=={'Lid','Button'} and len(p['buttonFrames'])==81
+        assert 0<p['coverClearance']<1 and .1<p['pressTravel']<8
     prefix=f'p{i}'
     def frames(name,values):
         assert len(values) in (0,15,81)
@@ -41,7 +44,7 @@ for i,p in enumerate(data['profiles']):
     frames(prefix+'push',p['pushFrames'])
     lines.append(f'inline constexpr std::array<std::uint32_t,{len(p["bases"])}> {prefix}bases{{'+','.join('0x'+b for b in p['bases'])+'};')
     sites=p.get('grabSites',[])
-    assert len(sites) in (0,2)
+    assert len(sites) in (0,1,2)
     sitevalues=[]
     for si,site in enumerate(sites):
         name=f'{prefix}site{si}';frames(name,site.get('frames',[]))
@@ -52,7 +55,8 @@ for i,p in enumerate(data['profiles']):
         assert part['node'] in p['tracks']
         name=f'{prefix}push{pi}';frames(name,part['frames']);parts.append('{'+json.dumps(part['node'])+','+name+'}')
     lines.append(f'inline constexpr std::array<PushPart,{len(parts)}> {prefix}parts{{{{'+','.join(parts)+'}};')
-    profiles.append('{'+','.join([json.dumps(p['id']),json.dumps(p['model']),json.dumps(p.get('sourceHash','')),'Kind::'+p['kind'],prefix+'bases',prefix+'tracks',prefix+'contact',vector(p['contact']),rotation(p['handRotation']),number(p['radius']),number(p['pressRadius']),vector(p['pressAxis']),number(p['pressTravel']),prefix+'fingers',prefix+'push',json.dumps(p['pushNode']),number(p.get('sourceDuration',1)),number(p.get('settlingStart',1)),number(p.get('startingEnd',0)),number(max(500,max(math.sqrt(sum(v*v for v in f['position']))+math.sqrt(sum(v*v for v in p['contact']))*f['scale']+100 for f in p['contactFrames']))),prefix+'sites',prefix+'parts'])+'}')
+    frames(prefix+'button',p.get('buttonFrames',[]))
+    profiles.append('{'+','.join([json.dumps(p['id']),json.dumps(p['model']),json.dumps(p.get('sourceHash','')),'Kind::'+p['kind'],prefix+'bases',prefix+'tracks',prefix+'contact',vector(p['contact']),rotation(p['handRotation']),number(p['radius']),number(p['pressRadius']),vector(p['pressAxis']),number(p['pressTravel']),prefix+'fingers',prefix+'push',json.dumps(p['pushNode']),number(p.get('sourceDuration',1)),number(p.get('settlingStart',1)),number(p.get('startingEnd',0)),number(max(500,max(math.sqrt(sum(v*v for v in f['position']))+math.sqrt(sum(v*v for v in p['contact']))*f['scale']+100 for f in p['contactFrames']))),prefix+'sites',prefix+'parts',prefix+'button',vector(p.get('buttonContact',[0,0,0])),number(p.get('coverClearance',1))])+'}')
 lines.append(f'inline constexpr std::array<Profile,{len(profiles)}> profiles{{{{'+','.join(profiles)+'}};\n}')
 text='\n'.join(lines)+'\n';output.parent.mkdir(parents=True,exist_ok=True)
 if not output.exists() or output.read_text()!=text:output.write_text(text,encoding='utf-8')

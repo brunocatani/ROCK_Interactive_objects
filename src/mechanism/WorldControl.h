@@ -7,7 +7,7 @@ namespace rock_interactive_objects::world {
 using cryo::Frame;
 using cryo::Vec3;
 using cryo::Quat;
-enum class Kind { Grab, Press, Pump };
+enum class Kind { Grab, Press, Pump, CoveredButton };
 struct Track { std::string_view name; std::span<const Frame> samples; };
 struct GrabSite { Vec3 contact; Quat handRotation; Vec3 outward; std::span<const Frame> frames; double startingEnd{}; };
 struct PushPart { std::string_view name; std::span<const Frame> samples; };
@@ -31,7 +31,12 @@ struct Profile {
     double discoveryRadius{500};
     std::span<const GrabSite> grabSites;
     std::span<const PushPart> pushParts;
+    std::span<const Frame> buttonFrames;
+    Vec3 buttonContact{};
+    double coverClearance{1};
 };
+Profile buttonProfile(const Profile&) noexcept;
+bool buttonAccessible(const Profile&,double coverProgress) noexcept;
 // A value view keeps one selected surface fixed throughout a grab.
 Profile atSite(const Profile&,std::size_t site) noexcept;
 bool pushAllowed(const Profile&,double progress) noexcept;

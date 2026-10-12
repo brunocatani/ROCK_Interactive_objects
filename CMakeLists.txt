@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 4.2)
 
 set(NAME "ROCK_Interactive_objects")
 set(FRIENDLY_NAME "ROCK Interactive Objects")
-set(VERSION 0.6.3)
+set(VERSION 0.7.0)
 
 set(ROOT_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
 set(SOURCE_DIR "${ROOT_DIR}/src")
@@ -155,6 +155,8 @@ add_library(${PROJECT_NAME} SHARED
   "${SOURCE_DIR}/runtime/AuthoredScene.h"
   "${SOURCE_DIR}/runtime/PowerArmorRuntime.cpp"
   "${SOURCE_DIR}/runtime/PowerArmorRuntime.h"
+  "${SOURCE_DIR}/runtime/VaultConsoleAction.cpp"
+  "${SOURCE_DIR}/runtime/VaultConsoleAction.h"
   "${SOURCE_DIR}/runtime/WorldInteractionRuntime.cpp"
   "${SOURCE_DIR}/runtime/WorldInteractionRuntime.h"
   "${SOURCE_DIR}/runtime/CryopodRuntime.cpp"

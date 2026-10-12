@@ -10,7 +10,7 @@ def point(f,p):return np.array(compose(f,{'position':list(p),'rotation':[0,0,0,1
 def fit(data):
     rows={r['model']:r for r in json.loads((ROOT/'local/door-expansion/eligible.json').read_text())}
     for p in data['profiles']:
-        if not p.get('grabSites'):continue
+        if p['kind']!='Grab' or not p.get('grabSites'):continue
         e=json.loads((ROOT/rows[p['model']]['capture']).read_text());nodes=e['start']['nodes']
         bypath={n['path']:n for n in nodes};root=frame(nodes[0]['world'])
         def world(path,i):

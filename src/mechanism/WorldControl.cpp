@@ -4,6 +4,12 @@
 #include <limits>
 namespace rock_interactive_objects::world {
 using namespace mechanism;
+Profile buttonProfile(const Profile& source) noexcept {
+    auto result=source;result.kind=Kind::Press;result.contactFrames=source.buttonFrames;result.contact=source.buttonContact;result.grabSites={};return result;
+}
+bool buttonAccessible(const Profile& p,double progress) noexcept {
+    return p.kind==Kind::CoveredButton&&!p.buttonFrames.empty()&&std::isfinite(progress)&&progress>=p.coverClearance;
+}
 Profile atSite(const Profile& source,std::size_t site) noexcept {
     auto result=source;
     if(site<source.grabSites.size()){

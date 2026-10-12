@@ -1,4 +1,5 @@
 #include "WorldInteractionRuntime.h"
+#include "VaultConsoleAction.h"
 #include "WorldProfileData.h"
 #include "AuthoredScene.h"
 #include "NativeRuntimeGuard.h"
@@ -137,7 +138,7 @@ void WorldInteractionRuntime::resolve(void* data) noexcept {
 }
 void WorldInteractionRuntime::write(void* data) noexcept {
     auto& s=*static_cast<Scene*>(data);const auto& p=*s.target->profile;
-    for(std::size_t i=0;i<p.tracks.size();++i)assign(s.tracks[i]->local,world::sample(p.tracks[i].samples,s.target->progress));
+    for(std::size_t i=0;i<p.tracks.size();++i)assign(s.tracks[i]->local,p.kind==world::Kind::CoveredButton&&p.tracks[i].name=="Button"?world::sample(p.buttonFrames,s.target->buttonProgress):world::sample(p.tracks[i].samples,s.target->progress));
     // Resolve already qualified the update targets for this callback.
     for(std::size_t i=0;i<s.count;++i)if(s.updateWorld[i])authored_scene::updateWorldAndCollision(s.nodes[i]);
 }
@@ -214,10 +215,28 @@ void WorldInteractionRuntime::present(int h,const Target& t,const Scene& s,const
     const auto status=animation_->setHandVisualAuthorityV1(client_.owner(),&r);if(status==api::Status::Ok)control_[h].visual=true;
     else{logger::warn("World grip pose rejected status={}",static_cast<unsigned>(status));clearHand(h);heldHand_=heldTarget_=-1;}
 }
+void WorldInteractionRuntime::primeCover(std::size_t slot) {
+    auto& t=targets_[slot];auto* tasks=F4SE::GetTaskInterface();if(!tasks)return;
+    t.graphStarted=true;t.graphReady=false;t.graphAge=0;t.graphTicket=++graphTicket_;
+    const auto ticket=std::uint64_t(t.graphTicket)<<2;graphReplies_[slot].store(ticket);
+    const auto epoch=epoch_.load();const auto ref=t.ref;
+    tasks->AddTask([slot,ticket,epoch,ref]{
+        auto current=[slot,ticket,epoch]{return get().epoch_.load()==epoch&&get().graphReplies_[slot].load()==ticket;};
+        if(!current())return;
+        auto done=[slot,ticket,epoch](bool ok){if(get().epoch_.load()!=epoch)return;auto expected=ticket;get().graphReplies_[slot].compare_exchange_strong(expected,ticket|(ok?1u:2u));};
+        try {vault_console::prime(ref,current,done);}catch(...){logger::error("Vault cover graph preparation failed ref={:08X}",ref);done(false);}
+    });
+}
 void WorldInteractionRuntime::activate(const Target& target,bool open) {
     auto* tasks=F4SE::GetTaskInterface();if(!tasks)return;
     const auto epoch=epoch_.load();const auto ref=target.ref;const auto* profile=target.profile;const auto root=target.root;
     tasks->AddTask([epoch,ref,profile,open,root]{auto& service=get();if(service.epoch_.load()!=epoch)return;
+        if(profile->kind==world::Kind::CoveredButton){
+            auto* reference=RE::TESForm::GetFormByID<RE::TESObjectREFR>(ref);
+            if(!allows(reference,*profile)||reinterpret_cast<std::uintptr_t>(reference->Get3D())!=root){service.rejectedRef_.store(ref);return;}
+            try {vault_console::open(ref,[epoch]{return get().epoch_.load()==epoch;},[ref,epoch](bool ok){if(!ok&&get().epoch_.load()==epoch)get().rejectedRef_.store(ref);});}
+            catch(...){logger::error("Vault console action failed ref={:08X}",ref);service.rejectedRef_.store(ref);}return;
+        }
         struct Action {std::uint32_t ref;const Profile* profile;bool open;std::uintptr_t root;bool accepted{};};Action action{ref,profile,open,root};
         ownActivation=true;
         const auto result=native_runtime::guardedInvoke([](void* value) noexcept {auto& a=*static_cast<Action*>(value);auto* ref=RE::TESForm::GetFormByID<RE::TESObjectREFR>(a.ref);auto* player=RE::PlayerCharacter::GetSingleton();if(!allows(ref,*a.profile)||reinterpret_cast<std::uintptr_t>(ref->Get3D())!=a.root||!player)return;
@@ -265,8 +284,8 @@ void WorldInteractionRuntime::phase(const Context& c) {
     }
     if(lastFrame_==c.frameIndex){report("duplicate-frame");return;}lastFrame_=c.frameIndex;scanDelay_-=std::clamp(double(c.deltaSeconds),0.,.1);scan();
     report("scan-complete",armorStatus,armor.flags);
-    const auto external=externalRef_.exchange(0);for(std::size_t i=0;i<targets_.size();++i){auto& t=targets_[i];if(t.ref&&t.ref==external){t.manual=false;t.pushSettleDirection=0;t.pending=false;t.initialized=false;if(heldTarget_==static_cast<int>(i)){clearHand(heldHand_);heldHand_=heldTarget_=-1;}}}
-    const auto rejected=rejectedRef_.exchange(0);for(std::size_t i=0;i<targets_.size();++i){auto& t=targets_[i];if(t.ref&&t.ref==rejected){t.manual=false;t.pushSettleDirection=0;t.pending=false;t.initialized=false;if(heldTarget_==static_cast<int>(i)){clearHand(heldHand_);heldHand_=heldTarget_=-1;}}}
+    const auto external=externalRef_.exchange(0);for(std::size_t i=0;i<targets_.size();++i){auto& t=targets_[i];if(t.ref&&t.ref==external){t.manual=false;t.pushSettleDirection=0;t.pending=false;t.initialized=false;t.completed=false;t.buttonProgress=0;t.graphStarted=t.graphReady=false;graphReplies_[i].store(0);if(heldTarget_==static_cast<int>(i)){clearHand(heldHand_);heldHand_=heldTarget_=-1;}}}
+    const auto rejected=rejectedRef_.exchange(0);for(std::size_t i=0;i<targets_.size();++i){auto& t=targets_[i];if(t.ref&&t.ref==rejected){t.manual=false;t.pushSettleDirection=0;t.pending=false;t.initialized=false;t.completed=false;t.buttonProgress=0;t.graphStarted=t.graphReady=false;graphReplies_[i].store(0);if(heldTarget_==static_cast<int>(i)){clearHand(heldHand_);heldHand_=heldTarget_=-1;}}}
     std::array<bool,2> valid{},pressed{},free{};std::array<std::array<Vec3,6>,2> points{};std::array<Vec3,2> palmDelta{};
     for(int h=0;h<2;++h){auto& ctl=control_[h];ctl.hoverCooldown=(std::max)(0.,ctl.hoverCooldown-std::clamp(double(c.deltaSeconds),0.,.1));api::hands::HandFrameV1 raw{};api::input::RawWandButtonStateV1 button{};api::grab::HandInteractionStateV1 state{};
         valid[h]=hands_->getHandFrameV1(client_.owner(),side[h],&raw)==api::Status::Ok&&(raw.flags&1)&&current(raw,c)&&input_->getRawWandButtonStateV1(client_.owner(),side[h],2,&button)==api::Status::Ok&&button.available&&button.sampleAgeMilliseconds<=100;
@@ -287,7 +306,7 @@ void WorldInteractionRuntime::phase(const Context& c) {
             for(int f=0;f<5;++f){Frame tip=*frame;bool ok=true;for(int j=0;j<3;++j){auto local=read(pose.fingerLocalTransforms[f*3+j]);if(!local){ok=false;break;}tip=cryo::compose(tip,*local);}if(ok)points[h][f+1]=cryo::point(tip,{2,0,0});}
         }
     }
-    std::array<std::size_t,2> closestSite{};std::array<int,2> closest{-1,-1};std::array<double,2> distance{80,80};std::array<Scene,32> scenes{};std::array<bool,32> admitted{};
+    std::array<bool,2> closestButton{};std::array<std::size_t,2> closestSite{};std::array<int,2> closest{-1,-1};std::array<double,2> distance{80,80};std::array<Scene,32> scenes{};std::array<bool,32> admitted{};
     for(std::size_t i=0;i<targets_.size();++i){auto& t=targets_[i];if(!t.ref)continue;auto& s=scenes[i];s.target=&t;
         const auto resolved=native_runtime::guardedInvoke(resolve,&s);if(!resolved.completed||!s.valid){
             if(c.frameIndex>=failureFrame_){logger::warn("World target unavailable profile={} ref={:08X} stage={} fault={:08X}",t.profile->id,t.ref,s.stage,resolved.exceptionCode);failureFrame_=c.frameIndex+90;}
@@ -307,7 +326,15 @@ void WorldInteractionRuntime::phase(const Context& c) {
         const auto native=static_cast<std::uint32_t>(info.openState);
         if(t.pending){t.pendingAge+=c.deltaSeconds;if(native==(t.desiredOpen?1u:3u)){t.pending=false;}else if(t.pendingAge>10){logger::warn("World native state wait expired ref={:08X}",t.ref);t.pending=false;t.manual=false;t.pushSettleDirection=0;}}
         else if(t.nativeState&&native!=t.nativeState&&heldTarget_!=static_cast<int>(i)){t.manual=false;t.pushSettleDirection=0;t.progress=world::fit(*t.profile,std::span(s.locals).first(t.profile->tracks.size()));}
-        t.nativeState=native;admitted[i]=true;
+        t.nativeState=native;if(t.completed)continue;admitted[i]=true;
+        if(t.profile->kind==world::Kind::CoveredButton&&t.graphStarted&&!t.graphReady){
+            const auto reply=graphReplies_[i].load();const auto expected=std::uint64_t(t.graphTicket)<<2;
+            if(reply==(expected|1u))t.graphReady=true;
+            else {t.graphAge+=c.deltaSeconds;if(reply==(expected|2u)||t.graphAge>8){
+                logger::warn("Vault cover graph not ready ref={:08X} reply={} age={:.2f}",t.ref,reply&3,t.graphAge);
+                graphReplies_[i].store(0);t.graphStarted=false;t.graphAge=0;
+            }}
+        }
         if(diagnose&&world::pushAllowed(*t.profile,t.progress))logger::info("World push binding profile={} ref={:08X} progress={:.3f} bodies={} native={} manual={}",t.profile->id,t.ref,t.progress,s.pushCount,native,t.manual);
         for(std::size_t site=0;site<(std::max)(std::size_t(1),t.profile->grabSites.size());++site){
             const auto profile=world::atSite(*t.profile,site);
@@ -320,7 +347,14 @@ void WorldInteractionRuntime::phase(const Context& c) {
                 }
                 double d=mechanism::length(points[h][0]-contact);
                 if(profile.kind==world::Kind::Press)for(const auto& pt:points[h])d=(std::min)(d,mechanism::length(pt-contact));
-                if(d<distance[h]){distance[h]=d;closest[h]=static_cast<int>(i);closestSite[h]=site;}
+                if(d<distance[h]){distance[h]=d;closest[h]=static_cast<int>(i);closestSite[h]=site;closestButton[h]=false;}
+            }
+        }
+        if(t.graphReady&&world::buttonAccessible(*t.profile,t.progress)){
+            const auto button=world::buttonProfile(*t.profile);const auto contact=cryo::point(s.frame,world::contact(button,0));
+            for(int h=0;h<2;++h)if(valid[h]&&free[h]&&heldHand_!=h){
+                double d=80;for(const auto& pt:points[h])d=(std::min)(d,mechanism::length(pt-contact));
+                if(d<distance[h]){distance[h]=d;closest[h]=static_cast<int>(i);closestSite[h]=0;closestButton[h]=true;}
             }
         }
     }
@@ -388,19 +422,23 @@ void WorldInteractionRuntime::phase(const Context& c) {
     }
     std::array<bool,32> pressedTargets{};
     for(int h=0;h<2;++h){if(h==heldHand_)continue;const int i=closest[h];if(i<0||!valid[h]||!free[h]){clearHand(h);control_[h].pressRef=0;control_[h].press.reset();continue;}
-        auto& t=targets_[i];auto& s=scenes[i];const auto p=world::atSite(*t.profile,closestSite[h]);const auto worldContact=cryo::point(s.frame,world::contact(p,t.progress));
+        auto& t=targets_[i];auto& s=scenes[i];if(t.completed){clearHand(h);continue;}const bool covered=t.profile->kind==world::Kind::CoveredButton;const auto p=closestButton[h]?world::buttonProfile(*t.profile):world::atSite(*t.profile,closestSite[h]);const auto worldContact=cryo::point(s.frame,world::contact(p,t.progress));
         api::input::HandInputSuppressionStateV1 suppression{};if(input_->getHandInputSuppressionStateV1(client_.owner(),side[h],&suppression)!=api::Status::Ok||(suppression.effectiveFlags&~suppression.callerFlags)){clearHand(h);continue;}
         if(p.kind==world::Kind::Press){
+            if(covered&&(!t.graphReady||!world::buttonAccessible(*t.profile,t.progress))){clearHand(h);control_[h].press.reset();control_[h].pressRef=0;continue;}
             control_[h].hoverRef=0;
-            if(closest[1-h]==i&&(distance[1-h]<distance[h]||(distance[1-h]==distance[h]&&h==1))){clearHand(h);control_[h].pressRef=0;control_[h].press.reset();continue;}
+            if(closest[1-h]==i&&heldHand_!=1-h&&(!covered||closestButton[1-h])&&(distance[1-h]<distance[h]||(distance[1-h]==distance[h]&&h==1))){clearHand(h);control_[h].pressRef=0;control_[h].press.reset();continue;}
             auto& press=control_[h].press;if(control_[h].pressRef!=t.ref){press.reset();control_[h].pressRef=t.ref;}
             std::array<Vec3,6> localPoints{};for(std::size_t n=0;n<localPoints.size();++n)localPoints[n]=cryo::localPoint(s.frame,points[h][n]);
             const auto probe=world::probe(p,localPoints);const bool inside=probe.inside;const auto depth=probe.depth;
-            const bool fire=press.update(inside,depth,p.pressTravel,c.deltaSeconds);const auto previous=t.progress;t.progress=press.progress;t.manual=previous>0||t.progress>0;
+            const bool fire=press.update(inside,depth,p.pressTravel,c.deltaSeconds);const auto previous=covered?t.buttonProgress:t.progress;if(covered)t.buttonProgress=press.progress;else t.progress=press.progress;t.manual=covered||previous>0||t.progress>0;
             pressedTargets[i]=true;
-            if(fire){logger::info("World physical press profile={} ref={:08X} hand={}",p.id,t.ref,h);activate(t,true);}
+            if(fire){logger::info("World physical press profile={} ref={:08X} hand={}",p.id,t.ref,h);
+                if(covered){t.completed=true;t.manual=false;if(heldTarget_==i){clearHand(heldHand_);heldHand_=heldTarget_=-1;}clearHand(h);activate(t,true);continue;}
+                activate(t,true);
+            }
             const bool pushing=inside&&depth>-.8;
-            if(!publish(h,t,cryo::point(s.frame,world::contact(p,t.progress)),pushing?6:1,c))clearHand(h);
+            if(!publish(h,t,cryo::point(s.frame,world::contact(p,covered?t.buttonProgress:t.progress)),pushing?6:1,c))clearHand(h);
         }else{
             control_[h].pressRef=0;control_[h].press.reset();
             const bool inReach=distance[h]<=p.radius*s.frame.scale&&heldHand_<0&&!t.pending;
@@ -411,13 +449,15 @@ void WorldInteractionRuntime::phase(const Context& c) {
                 cue.hoverRef=t.ref;
                 if(cue.hoverCooldown<=0){gripPulse(h,false);cue.hoverCooldown=.3;}
             }
-            if(inReach&&pressed[h]){heldHand_=h;heldTarget_=i;control_[h].site=closestSite[h];t.manual=true;grabStart_=t.progress;moved_=false;driveDirection_=0;control_[h].grabOffset=cryo::localPoint(s.frame,points[h][0])-world::contact(p,t.progress);
+            if(inReach&&pressed[h]){heldHand_=h;heldTarget_=i;control_[h].site=closestSite[h];t.manual=true;if(covered&&!t.graphStarted)primeCover(i);grabStart_=t.progress;moved_=false;driveDirection_=0;control_[h].grabOffset=cryo::localPoint(s.frame,points[h][0])-world::contact(p,t.progress);
                 if(!publish(h,t,worldContact,6,c)){clearHand(h);heldHand_=heldTarget_=-1;continue;}
                 gripPulse(h,true);control_[h].hoverCooldown=.3;
                 logger::info("World grip acquired profile={} ref={:08X} hand={} site={} distance={:.2f} progress={:.3f}",p.id,t.ref,h,control_[h].site,distance[h],t.progress);}
         }
     }
-    for(std::size_t i=0;i<targets_.size();++i){auto& t=targets_[i];if(t.ref&&t.manual&&t.profile->kind==world::Kind::Press&&!pressedTargets[i])
-        t.progress=(std::max)(0.,t.progress-std::clamp(double(c.deltaSeconds),0.,.1)*8);}
+    for(std::size_t i=0;i<targets_.size();++i){auto& t=targets_[i];if(!t.ref||!t.manual||pressedTargets[i])continue;
+        if(t.profile->kind==world::Kind::Press)t.progress=(std::max)(0.,t.progress-std::clamp(double(c.deltaSeconds),0.,.1)*8);
+        if(t.profile->kind==world::Kind::CoveredButton)t.buttonProgress=(std::max)(0.,t.buttonProgress-std::clamp(double(c.deltaSeconds),0.,.1)*8);
+    }
 }
 }

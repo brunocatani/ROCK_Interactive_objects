@@ -148,7 +148,7 @@ if __name__=='__main__':
         profiles.append(p);print(p['id'],list(p['tracks']),p['pressTravel'],p['sampleEndFraction'],flush=True)
     output=ROOT/'data/world-profiles.json'
     if output.exists():
-        profiles.extend(p for p in json.loads(output.read_text())['profiles'] if p.get('expandedVanilla'))
+        profiles.extend(p for p in json.loads(output.read_text())['profiles'] if p.get('expandedVanilla') or p['kind']=='CoveredButton')
     output.write_text(json.dumps({'format':'rock-world-profiles','version':1,'profiles':profiles},indent=2),encoding='utf-8')
 
     from author_door_surfaces import author
