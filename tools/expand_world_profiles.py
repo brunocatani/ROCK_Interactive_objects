@@ -112,4 +112,7 @@ def run():
   (ROOT/'local/door-expansion/report.json').write_text(json.dumps(report,indent=2))
  if any(x['result']=='error' for x in report):raise RuntimeError('Unresolved profiles: inspect report')
  (ROOT/'data/world-profiles.json').write_text(json.dumps({'format':'rock-world-profiles','version':1,'profiles':result},indent=2))
-if __name__=='__main__':run()
+if __name__=='__main__':
+ run()
+ from author_door_surfaces import author
+ author()

@@ -40,7 +40,15 @@ for i,p in enumerate(data['profiles']):
     frames(prefix+'contact',p['contactFrames']);frames(prefix+'fingers',p['fingers'])
     frames(prefix+'push',p['pushFrames'])
     lines.append(f'inline constexpr std::array<std::uint32_t,{len(p["bases"])}> {prefix}bases{{'+','.join('0x'+b for b in p['bases'])+'};')
-    profiles.append('{'+','.join([json.dumps(p['id']),json.dumps(p['model']),json.dumps(p.get('sourceHash','')),'Kind::'+p['kind'],prefix+'bases',prefix+'tracks',prefix+'contact',vector(p['contact']),rotation(p['handRotation']),number(p['radius']),number(p['pressRadius']),vector(p['pressAxis']),number(p['pressTravel']),prefix+'fingers',prefix+'push',json.dumps(p['pushNode']),number(p.get('sourceDuration',1)),number(p.get('settlingStart',1)),number(p.get('startingEnd',0)),number(max(500,max(math.sqrt(sum(v*v for v in f['position']))+math.sqrt(sum(v*v for v in p['contact']))*f['scale']+100 for f in p['contactFrames'])))])+'}')
+    sites=p.get('grabSites',[])
+    assert len(sites) in (0,2)
+    lines.append(f'inline constexpr std::array<GrabSite,{len(sites)}> {prefix}sites{{{{'+','.join('{'+vector(s['contact'])+','+rotation(s['handRotation'])+','+vector(s['outward'])+'}' for s in sites)+'}};')
+    parts=[]
+    for pi,part in enumerate(p.get('pushParts',[])):
+        assert part['node'] in p['tracks']
+        name=f'{prefix}push{pi}';frames(name,part['frames']);parts.append('{'+json.dumps(part['node'])+','+name+'}')
+    lines.append(f'inline constexpr std::array<PushPart,{len(parts)}> {prefix}parts{{{{'+','.join(parts)+'}};')
+    profiles.append('{'+','.join([json.dumps(p['id']),json.dumps(p['model']),json.dumps(p.get('sourceHash','')),'Kind::'+p['kind'],prefix+'bases',prefix+'tracks',prefix+'contact',vector(p['contact']),rotation(p['handRotation']),number(p['radius']),number(p['pressRadius']),vector(p['pressAxis']),number(p['pressTravel']),prefix+'fingers',prefix+'push',json.dumps(p['pushNode']),number(p.get('sourceDuration',1)),number(p.get('settlingStart',1)),number(p.get('startingEnd',0)),number(max(500,max(math.sqrt(sum(v*v for v in f['position']))+math.sqrt(sum(v*v for v in p['contact']))*f['scale']+100 for f in p['contactFrames']))),prefix+'sites',prefix+'parts'])+'}')
 lines.append(f'inline constexpr std::array<Profile,{len(profiles)}> profiles{{{{'+','.join(profiles)+'}};\n}')
 text='\n'.join(lines)+'\n';output.parent.mkdir(parents=True,exist_ok=True)
 if not output.exists() or output.read_text()!=text:output.write_text(text,encoding='utf-8')

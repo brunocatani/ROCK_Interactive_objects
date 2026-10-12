@@ -28,7 +28,11 @@ int main(){try{
     check(press.progress==0,"unheld button did not spring back");
     const w::Frame root{{100,-200,40},m::fromUnitAxisAngle({0,0,1},1.2),1.7};
     bool allPaths=true;
-    for(const auto& p:w::authored::profiles){
+    for(const auto& original:w::authored::profiles){
+      check(!w::pushAllowed(original,0),"resting closed panel accepted a push");
+      if(original.kind==w::Kind::Grab){check(!w::pushAllowed(original,original.startingEnd),"latched source phase accepted a push");check(w::pushAllowed(original,1),"open panel cannot be pushed closed");}
+      for(std::size_t site=0;site<std::max(std::size_t(1),original.grabSites.size());++site){
+        const auto p=w::atSite(original,site);
         check(!p.tracks.empty()&&p.fingers.size()==15&&p.contactFrames.size()==81&&p.pushFrames.size()==(p.kind==w::Kind::Grab?81:0),"bad compiled profile");
         for(const auto& track:p.tracks){check(track.samples.size()==81,"partial track");for(const auto& f:track.samples)check(c::valid(f),"invalid source frame");}
         for(bool left:{false,true})for(double progress:{0.,.3,.7,1.}){
@@ -67,6 +71,7 @@ int main(){try{
         for(int i=0;i<6000&&progress>1e-6;++i){auto before=progress;progress=w::drive(p,progress,{},.05,direction);if(progress==before)break;}
         if(progress>=.02){std::cerr<<p.id<<" backward stopped at "<<progress<<" direction="<<direction<<'\n';allPaths=false;}
         check(w::advance(p,progress,{})==progress,"stationary hand moved mechanism");
+    }
     }
     check(allPaths,"source paths cannot be fully driven");
     std::cout<<"PASS physical press/rearm, all authored forward/reverse paths, mirrored contacts and scaled instances\n";return 0;

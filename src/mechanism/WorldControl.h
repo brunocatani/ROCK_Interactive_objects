@@ -9,6 +9,8 @@ using cryo::Vec3;
 using cryo::Quat;
 enum class Kind { Grab, Press, Pump };
 struct Track { std::string_view name; std::span<const Frame> samples; };
+struct GrabSite { Vec3 contact; Quat handRotation; Vec3 outward; };
+struct PushPart { std::string_view name; std::span<const Frame> samples; };
 struct Profile {
     std::string_view id, model, sourceHash;
     Kind kind{};
@@ -27,7 +29,12 @@ struct Profile {
     double settlingStart{1};
     double startingEnd{};
     double discoveryRadius{500};
+    std::span<const GrabSite> grabSites;
+    std::span<const PushPart> pushParts;
 };
+// A value view keeps one selected surface fixed throughout a grab.
+Profile atSite(const Profile&,std::size_t site) noexcept;
+bool pushAllowed(const Profile&,double progress) noexcept;
 Frame interpolate(const Frame&,const Frame&,double) noexcept;
 Frame sample(std::span<const Frame>,double) noexcept;
 Frame inverse(const Frame&) noexcept;

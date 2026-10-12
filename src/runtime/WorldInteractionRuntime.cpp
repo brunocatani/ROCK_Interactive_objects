@@ -75,7 +75,8 @@ struct WorldInteractionRuntime::Scene {
     std::array<Frame,64> locals{};
     std::array<RE::NiAVObject*,128> nodes{};std::size_t count{};
     std::array<bool,128> updateWorld{};
-    std::uint32_t pushBody{native_physics::kInvalidBodyId};
+    struct PushBody { std::uint32_t id; std::span<const Frame> frames; };
+    std::array<PushBody,64> pushBodies{};std::size_t pushCount{};
     bool valid{},prepareWrite{};int stage{};
 };
 void WorldInteractionRuntime::resolve(void* data) noexcept {
@@ -89,13 +90,31 @@ void WorldInteractionRuntime::resolve(void* data) noexcept {
         if(d!=base+0x1C23740&&d!=base+0x1C31C10)return;
         s.locals[i]=*f;s.tracks[i]=n;}
     if(!s.prepareWrite){
-        // Contact with a stationary cabinet/frame must not move its door.
-        // Resolve the moving panel's own native body before accepting a push.
-        for(std::size_t i=0;i<p.tracks.size();++i)if(p.tracks[i].name==p.pushNode&&s.tracks[i]->collisionObject){
+        // Only unlatched panels need contact bindings. Walk the bounded source
+        // hierarchy, inheriting the nearest authored moving part; static frames
+        // and unrelated cabinet bodies never become push targets.
+        if(world::pushAllowed(p,s.target->progress)&&!s.target->pending){
             auto* cell=s.ref->GetParentCell();auto* bhk=cell?cell->GetbhkWorld():nullptr;
-            const auto world=native_physics::resolveHknpWorld(reinterpret_cast<std::uintptr_t>(bhk));
-            const auto body=native_physics::resolveCollisionBody(reinterpret_cast<std::uintptr_t>(s.tracks[i]->collisionObject.get()),reinterpret_cast<std::uintptr_t>(s.tracks[i]),world);
-            if(body.resolved())s.pushBody=body.bodyId;
+            const auto physicsWorld=native_physics::resolveHknpWorld(reinterpret_cast<std::uintptr_t>(bhk));
+            std::array<std::span<const Frame>,128> motion{};
+            s.nodes[s.count++]=s.root;
+            for(std::size_t i=0;i<s.count;++i){auto* n=s.nodes[i];
+                for(std::size_t t=0;t<p.tracks.size();++t)if(n==s.tracks[t]){
+                    for(const auto& part:p.pushParts)if(part.name==p.tracks[t].name)motion[i]=part.samples;
+                    if(p.pushParts.empty()&&p.tracks[t].name==p.pushNode)motion[i]=p.pushFrames;
+                }
+                if(!motion[i].empty()&&n->collisionObject){
+                    const auto body=native_physics::resolveCollisionBody(reinterpret_cast<std::uintptr_t>(n->collisionObject.get()),reinterpret_cast<std::uintptr_t>(n),physicsWorld);
+                    if(body.resolved()){
+                        if(s.pushCount==s.pushBodies.size())return;
+                        s.pushBodies[s.pushCount++]={body.bodyId,motion[i]};
+                    }
+                }
+                const auto dispatch=native_runtime::readVirtualSlot(reinterpret_cast<std::uintptr_t>(n),0x31);
+                if(dispatch==base+0x1C18500){const auto& children=reinterpret_cast<RE::NiNode*>(n)->GetRuntimeData().children;
+                    if(children.size()>128)return;
+                    for(const auto& child:children)if(child){if(s.count==s.nodes.size()||child->parent!=n)return;motion[s.count]=motion[i];s.nodes[s.count++]=child.get();}}
+            }
         }
         s.stage=30;s.valid=true;return;
     }
@@ -189,7 +208,7 @@ bool WorldInteractionRuntime::publish(int h,const Target& t,Vec3 point,std::uint
 }
 void WorldInteractionRuntime::present(int h,const Target& t,const Scene& s,const Context& c) {
     api::animation::HandVisualAuthorityRequestV1 r{};r.hand=side[h];r.flags=3;r.priority=450;r.fingerLocalTransformMask=0x7fff;
-    r.worldTransform=encode(world::hand(*t.profile,t.progress,h!=0,control_[h].raw.scale,s.frame));
+    r.worldTransform=encode(world::hand(world::atSite(*t.profile,control_[h].site),t.progress,h!=0,control_[h].raw.scale,s.frame));
     for(int i=0;i<15;++i){auto f=t.profile->fingers[i];if(h){f.position.z=-f.position.z;f.rotation.x=-f.rotation.x;f.rotation.y=-f.rotation.y;}r.fingerLocalTransforms[i]=encode(f);}
     r.leaseFrames=2;r.worldGeneration=c.worldGeneration;r.skeletonGeneration=c.skeletonGeneration;r.providerGeneration=c.providerGeneration;
     const auto status=animation_->setHandVisualAuthorityV1(client_.owner(),&r);if(status==api::Status::Ok)control_[h].visual=true;
@@ -239,15 +258,15 @@ void WorldInteractionRuntime::phase(const Context& c) {
             if(!resolved.completed||!s.valid||reinterpret_cast<std::uintptr_t>(s.root)!=t.root){
                 if(c.frameIndex>=failureFrame_){logger::warn("World source binding rejected ref={:08X} stage={} fault={:08X} rootChanged={}",t.ref,s.stage,resolved.exceptionCode,reinterpret_cast<std::uintptr_t>(s.root)!=t.root);failureFrame_=c.frameIndex+180;}
                 t={};if(heldTarget_==static_cast<int>(i)){clearHand(heldHand_);heldHand_=heldTarget_=-1;}continue;}
-            const auto applied=native_runtime::guardedInvoke(write,&s);if(!applied.completed){logger::error("World pose write rejected ref={:08X} stage={}",t.ref,s.stage);t.manual=false;continue;}
-            if(t.profile->kind==world::Kind::Press&&t.progress==0)t.manual=false;
+            const auto applied=native_runtime::guardedInvoke(write,&s);if(!applied.completed){logger::error("World pose write rejected ref={:08X} stage={}",t.ref,s.stage);t.manual=false;t.pushSettleDirection=0;continue;}
+            if(t.profile->kind==world::Kind::Press&&t.progress==0){t.manual=false;t.pushSettleDirection=0;}
             if(heldTarget_==static_cast<int>(i))present(heldHand_,t,s,c);
         }return;
     }
     if(lastFrame_==c.frameIndex){report("duplicate-frame");return;}lastFrame_=c.frameIndex;scanDelay_-=std::clamp(double(c.deltaSeconds),0.,.1);scan();
     report("scan-complete",armorStatus,armor.flags);
-    const auto external=externalRef_.exchange(0);for(std::size_t i=0;i<targets_.size();++i){auto& t=targets_[i];if(t.ref&&t.ref==external){t.manual=false;t.pending=false;t.initialized=false;if(heldTarget_==static_cast<int>(i)){clearHand(heldHand_);heldHand_=heldTarget_=-1;}}}
-    const auto rejected=rejectedRef_.exchange(0);for(std::size_t i=0;i<targets_.size();++i){auto& t=targets_[i];if(t.ref&&t.ref==rejected){t.manual=false;t.pending=false;t.initialized=false;if(heldTarget_==static_cast<int>(i)){clearHand(heldHand_);heldHand_=heldTarget_=-1;}}}
+    const auto external=externalRef_.exchange(0);for(std::size_t i=0;i<targets_.size();++i){auto& t=targets_[i];if(t.ref&&t.ref==external){t.manual=false;t.pushSettleDirection=0;t.pending=false;t.initialized=false;if(heldTarget_==static_cast<int>(i)){clearHand(heldHand_);heldHand_=heldTarget_=-1;}}}
+    const auto rejected=rejectedRef_.exchange(0);for(std::size_t i=0;i<targets_.size();++i){auto& t=targets_[i];if(t.ref&&t.ref==rejected){t.manual=false;t.pushSettleDirection=0;t.pending=false;t.initialized=false;if(heldTarget_==static_cast<int>(i)){clearHand(heldHand_);heldHand_=heldTarget_=-1;}}}
     std::array<bool,2> valid{},pressed{},free{};std::array<std::array<Vec3,6>,2> points{};std::array<Vec3,2> palmDelta{};
     for(int h=0;h<2;++h){auto& ctl=control_[h];ctl.hoverCooldown=(std::max)(0.,ctl.hoverCooldown-std::clamp(double(c.deltaSeconds),0.,.1));api::hands::HandFrameV1 raw{};api::input::RawWandButtonStateV1 button{};api::grab::HandInteractionStateV1 state{};
         valid[h]=hands_->getHandFrameV1(client_.owner(),side[h],&raw)==api::Status::Ok&&(raw.flags&1)&&current(raw,c)&&input_->getRawWandButtonStateV1(client_.owner(),side[h],2,&button)==api::Status::Ok&&button.available&&button.sampleAgeMilliseconds<=100;
@@ -268,7 +287,7 @@ void WorldInteractionRuntime::phase(const Context& c) {
             for(int f=0;f<5;++f){Frame tip=*frame;bool ok=true;for(int j=0;j<3;++j){auto local=read(pose.fingerLocalTransforms[f*3+j]);if(!local){ok=false;break;}tip=cryo::compose(tip,*local);}if(ok)points[h][f+1]=cryo::point(tip,{2,0,0});}
         }
     }
-    std::array<int,2> closest{-1,-1};std::array<double,2> distance{80,80};std::array<Scene,32> scenes{};std::array<bool,32> admitted{};
+    std::array<std::size_t,2> closestSite{};std::array<int,2> closest{-1,-1};std::array<double,2> distance{80,80};std::array<Scene,32> scenes{};std::array<bool,32> admitted{};
     for(std::size_t i=0;i<targets_.size();++i){auto& t=targets_[i];if(!t.ref)continue;auto& s=scenes[i];s.target=&t;
         const auto resolved=native_runtime::guardedInvoke(resolve,&s);if(!resolved.completed||!s.valid){
             if(c.frameIndex>=failureFrame_){logger::warn("World target unavailable profile={} ref={:08X} stage={} fault={:08X}",t.profile->id,t.ref,s.stage,resolved.exceptionCode);failureFrame_=c.frameIndex+90;}
@@ -277,26 +296,40 @@ void WorldInteractionRuntime::phase(const Context& c) {
         const auto referenceStatus=references_->queryReferenceInteractionV1(client_.owner(),&query,&info);
         if(referenceStatus!=api::Status::Ok||info.activationBlocked||info.furnitureInUse){
             if(diagnose)logger::info("World target admission rejected ref={:08X} status={} flags={:X} blocked={} inUse={}",t.ref,static_cast<unsigned>(referenceStatus),info.flags,info.activationBlocked,info.furnitureInUse);
-            if(!t.pending||t.profile->kind==world::Kind::Pump)t.manual=false;
+            if(!t.pending||t.profile->kind==world::Kind::Pump){t.manual=false;t.pushSettleDirection=0;}
             continue;
         }
         if(!t.initialized||t.root!=reinterpret_cast<std::uintptr_t>(s.root)){
             if(heldTarget_==static_cast<int>(i)){clearHand(heldHand_);heldHand_=heldTarget_=-1;}
-            t.progress=world::fit(*t.profile,std::span(s.locals).first(t.profile->tracks.size()));t.activationOpen=t.progress>.9;t.root=reinterpret_cast<std::uintptr_t>(s.root);t.initialized=true;t.manual=false;logger::info("World target ready profile={} ref={:08X} progress={:.3f} pushBody={:X}",t.profile->id,t.ref,t.progress,s.pushBody);}
+            t.progress=world::fit(*t.profile,std::span(s.locals).first(t.profile->tracks.size()));t.activationOpen=t.progress>.9;t.root=reinterpret_cast<std::uintptr_t>(s.root);t.initialized=true;t.manual=false;t.pushSettleDirection=0;logger::info("World target ready profile={} ref={:08X} progress={:.3f} pushBodies={}",t.profile->id,t.ref,t.progress,s.pushCount);}
         if(heldTarget_!=static_cast<int>(i)&&valid[0]&&valid[1]&&
             mechanism::length(cryo::point(s.frame,world::contact(*t.profile,t.progress))-control_[0].raw.position)>500&&mechanism::length(cryo::point(s.frame,world::contact(*t.profile,t.progress))-control_[1].raw.position)>500){t={};continue;}
         const auto native=static_cast<std::uint32_t>(info.openState);
-        if(t.pending){t.pendingAge+=c.deltaSeconds;if(native==(t.desiredOpen?1u:3u)){t.pending=false;}else if(t.pendingAge>10){logger::warn("World native state wait expired ref={:08X}",t.ref);t.pending=false;t.manual=false;}}
-        else if(t.nativeState&&native!=t.nativeState&&heldTarget_!=static_cast<int>(i)){t.manual=false;t.progress=world::fit(*t.profile,std::span(s.locals).first(t.profile->tracks.size()));}
+        if(t.pending){t.pendingAge+=c.deltaSeconds;if(native==(t.desiredOpen?1u:3u)){t.pending=false;}else if(t.pendingAge>10){logger::warn("World native state wait expired ref={:08X}",t.ref);t.pending=false;t.manual=false;t.pushSettleDirection=0;}}
+        else if(t.nativeState&&native!=t.nativeState&&heldTarget_!=static_cast<int>(i)){t.manual=false;t.pushSettleDirection=0;t.progress=world::fit(*t.profile,std::span(s.locals).first(t.profile->tracks.size()));}
         t.nativeState=native;admitted[i]=true;
-        const auto contact=cryo::point(s.frame,world::contact(*t.profile,t.progress));
-        for(int h=0;h<2;++h)if(valid[h]&&free[h]){double d=mechanism::length(points[h][0]-contact);if(t.profile->kind==world::Kind::Press)for(const auto& pt:points[h])d=(std::min)(d,mechanism::length(pt-contact));if(d<distance[h]){distance[h]=d;closest[h]=static_cast<int>(i);}}
+        if(diagnose&&world::pushAllowed(*t.profile,t.progress))logger::info("World push binding profile={} ref={:08X} progress={:.3f} bodies={} native={} manual={}",t.profile->id,t.ref,t.progress,s.pushCount,native,t.manual);
+        for(std::size_t site=0;site<(std::max)(std::size_t(1),t.profile->grabSites.size());++site){
+            const auto profile=world::atSite(*t.profile,site);
+            const auto contact=cryo::point(s.frame,world::contact(profile,t.progress));
+            for(int h=0;h<2;++h)if(valid[h]&&free[h]){
+                if(!profile.grabSites.empty()){
+                    const auto part=cryo::compose(s.frame,world::sample(profile.contactFrames,t.progress));
+                    const auto outward=mechanism::rotateVector(part.rotation,profile.grabSites[site].outward);
+                    if(mechanism::dot(points[h][0]-contact,outward)<-1.5*s.frame.scale)continue;
+                }
+                double d=mechanism::length(points[h][0]-contact);
+                if(profile.kind==world::Kind::Press)for(const auto& pt:points[h])d=(std::min)(d,mechanism::length(pt-contact));
+                if(d<distance[h]){distance[h]=d;closest[h]=static_cast<int>(i);closestSite[h]=site;}
+            }
+        }
     }
-    if(heldHand_>=0){const int h=heldHand_,i=heldTarget_;auto& t=targets_[i];auto& s=scenes[i];
-        if(!valid[h]||!free[h]||!control_[h].down||!admitted[i]||mechanism::length(points[h][0]-cryo::point(s.frame,world::contact(*t.profile,t.progress)))>32){
+    if(heldTarget_>=0&&!admitted[heldTarget_]){clearHand(heldHand_);heldHand_=heldTarget_=-1;}
+    if(heldHand_>=0){const int h=heldHand_,i=heldTarget_;auto& t=targets_[i];auto& s=scenes[i];const auto heldProfile=world::atSite(*t.profile,control_[h].site);
+        if(!valid[h]||!free[h]||!control_[h].down||!admitted[i]||mechanism::length(points[h][0]-cryo::point(s.frame,world::contact(heldProfile,t.progress)))>32){
             logger::info("World grip released ref={:08X} progress={:.3f}",t.ref,t.progress);clearHand(h);heldHand_=heldTarget_=-1;
-        }else{auto position=cryo::localPoint(s.frame,points[h][0]);if(!t.pending){t.progress=world::drive(*t.profile,t.progress,position-control_[h].grabOffset-world::contact(*t.profile,t.progress),c.deltaSeconds,driveDirection_);moved_|=std::abs(t.progress-grabStart_)>.015;}
-            if(!publish(h,t,cryo::point(s.frame,world::contact(*t.profile,t.progress)),6,c)){clearHand(h);heldHand_=heldTarget_=-1;}
+        }else{auto position=cryo::localPoint(s.frame,points[h][0]);if(!t.pending){t.progress=world::drive(heldProfile,t.progress,position-control_[h].grabOffset-world::contact(heldProfile,t.progress),c.deltaSeconds,driveDirection_);moved_|=std::abs(t.progress-grabStart_)>.015;}
+            if(!publish(h,t,cryo::point(s.frame,world::contact(heldProfile,t.progress)),6,c)){clearHand(h);heldHand_=heldTarget_=-1;}
             else if(t.profile->kind==world::Kind::Grab&&moved_&&!t.pending&&
                 ((t.progress>=.99&&(t.nativeState==3||(t.nativeState==0&&!t.activationOpen)))||
                  (t.progress<=.01&&(t.nativeState==1||(t.nativeState==0&&t.activationOpen))))){
@@ -319,8 +352,12 @@ void WorldInteractionRuntime::phase(const Context& c) {
                     (contact.flags&static_cast<unsigned>(api::collision::SemanticHandContactFlagV1::TransitionSuppressed)))continue;
                 for(std::size_t i=0;i<targets_.size();++i){auto& t=targets_[i];
                     if(!admitted[i]||t.profile->kind!=world::Kind::Grab||t.pending||heldTarget_==int(i)||
-                        scenes[i].pushBody==native_physics::kInvalidBodyId||scenes[i].pushBody!=contact.targetBodyId||
+                        !world::pushAllowed(*t.profile,t.progress)||(!t.manual&&t.nativeState!=0&&t.nativeState!=1&&t.nativeState!=3)||
                         (contact.targetFormId&&t.ref!=contact.targetFormId))continue;
+                    const auto& scene=scenes[i];
+                    const auto body=std::find_if(scene.pushBodies.begin(),scene.pushBodies.begin()+scene.pushCount,[&](const auto& b){return b.id==contact.targetBodyId;});
+                    if(body==scene.pushBodies.begin()+scene.pushCount)continue;
+                    auto pushProfile=*t.profile;pushProfile.pushFrames=body->frames;
                     const Vec3 at{contact.contactPointGame.x,contact.contactPointGame.y,contact.contactPointGame.z};
                     Vec3 normal{contact.contactNormalGame.x,contact.contactNormalGame.y,contact.contactNormalGame.z},unit;
                     if(!mechanism::tryNormalize(normal,unit))continue;
@@ -328,22 +365,30 @@ void WorldInteractionRuntime::phase(const Context& c) {
                     const auto into=mechanism::dot(palmDelta[h],unit);if(into>=0)continue;
                     const auto local=cryo::localPoint(scenes[i].frame,at);
                     const auto delta=cryo::localPoint(scenes[i].frame,at+unit*into)-local;
-                    const auto candidate=world::push(*t.profile,t.progress,local,delta)-t.progress;
+                    const auto candidate=world::push(pushProfile,t.progress,local,delta)-t.progress;
                     if(std::abs(candidate)>std::abs(best[i]))best[i]=candidate;
                 }
             }
             for(std::size_t i=0;i<best.size();++i)if(std::abs(best[i])>1e-7){pushDelta[i]+=best[i];++pushHands[i];}
         }
     }
-    for(std::size_t i=0;i<targets_.size();++i)if(pushHands[i]){auto& t=targets_[i];
+    for(std::size_t i=0;i<targets_.size();++i){auto& t=targets_[i];
+        if(!admitted[i]||t.pending||heldTarget_==int(i)){t.pushSettleDirection=0;continue;}
+        if(!pushHands[i]&&!t.pushSettleDirection)continue;
         if(!t.manual)logger::info("World panel push profile={} ref={:08X}",t.profile->id,t.ref);
-        t.manual=true;t.progress=std::clamp(t.progress+pushDelta[i]/pushHands[i],0.,1.);
-        if((t.progress>=.99&&t.nativeState==3)||(t.progress<=.01&&t.nativeState==1)){
-            t.desiredOpen=t.progress>=.99;t.activationOpen=t.desiredOpen;t.pending=true;t.pendingAge=0;activate(t,t.desiredOpen);}
+        t.manual=true;
+        if(pushHands[i]){t.progress=std::clamp(t.progress+pushDelta[i]/pushHands[i],0.,1.);t.pushSettleDirection=pushDelta[i]>0?1:-1;}
+        // A released panel can finish its source bolt/recoil phase without
+        // requiring a collider to trace a stationary handle or tiny reversal.
+        const auto before=t.progress;
+        t.progress=world::drive(*t.profile,t.progress,{},c.deltaSeconds,t.pushSettleDirection);
+        if(t.progress==before||t.progress==0||t.progress==1)t.pushSettleDirection=0;
+        if((t.progress>=.99&&(t.nativeState==3||(t.nativeState==0&&!t.activationOpen)))||(t.progress<=.01&&(t.nativeState==1||(t.nativeState==0&&t.activationOpen)))){
+            t.desiredOpen=t.progress>=.99;t.activationOpen=t.desiredOpen;t.pending=t.nativeState!=0;t.pendingAge=0;activate(t,t.desiredOpen);}
     }
     std::array<bool,32> pressedTargets{};
     for(int h=0;h<2;++h){if(h==heldHand_)continue;const int i=closest[h];if(i<0||!valid[h]||!free[h]){clearHand(h);control_[h].pressRef=0;control_[h].press.reset();continue;}
-        auto& t=targets_[i];auto& s=scenes[i];const auto& p=*t.profile;const auto worldContact=cryo::point(s.frame,world::contact(p,t.progress));
+        auto& t=targets_[i];auto& s=scenes[i];const auto p=world::atSite(*t.profile,closestSite[h]);const auto worldContact=cryo::point(s.frame,world::contact(p,t.progress));
         api::input::HandInputSuppressionStateV1 suppression{};if(input_->getHandInputSuppressionStateV1(client_.owner(),side[h],&suppression)!=api::Status::Ok||(suppression.effectiveFlags&~suppression.callerFlags)){clearHand(h);continue;}
         if(p.kind==world::Kind::Press){
             control_[h].hoverRef=0;
@@ -366,10 +411,10 @@ void WorldInteractionRuntime::phase(const Context& c) {
                 cue.hoverRef=t.ref;
                 if(cue.hoverCooldown<=0){gripPulse(h,false);cue.hoverCooldown=.3;}
             }
-            if(inReach&&pressed[h]){heldHand_=h;heldTarget_=i;t.manual=true;grabStart_=t.progress;moved_=false;driveDirection_=0;control_[h].grabOffset=cryo::localPoint(s.frame,points[h][0])-world::contact(p,t.progress);
+            if(inReach&&pressed[h]){heldHand_=h;heldTarget_=i;control_[h].site=closestSite[h];t.manual=true;grabStart_=t.progress;moved_=false;driveDirection_=0;control_[h].grabOffset=cryo::localPoint(s.frame,points[h][0])-world::contact(p,t.progress);
                 if(!publish(h,t,worldContact,6,c)){clearHand(h);heldHand_=heldTarget_=-1;continue;}
                 gripPulse(h,true);control_[h].hoverCooldown=.3;
-                logger::info("World grip acquired profile={} ref={:08X} hand={} distance={:.2f} progress={:.3f}",p.id,t.ref,h,distance[h],t.progress);}
+                logger::info("World grip acquired profile={} ref={:08X} hand={} site={} distance={:.2f} progress={:.3f}",p.id,t.ref,h,control_[h].site,distance[h],t.progress);}
         }
     }
     for(std::size_t i=0;i<targets_.size();++i){auto& t=targets_[i];if(t.ref&&t.manual&&t.profile->kind==world::Kind::Press&&!pressedTargets[i])

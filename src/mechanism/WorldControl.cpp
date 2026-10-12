@@ -4,6 +4,14 @@
 #include <limits>
 namespace rock_interactive_objects::world {
 using namespace mechanism;
+Profile atSite(const Profile& source,std::size_t site) noexcept {
+    auto result=source;
+    if(site<source.grabSites.size()){result.contact=source.grabSites[site].contact;result.handRotation=source.grabSites[site].handRotation;}
+    return result;
+}
+bool pushAllowed(const Profile& p,double progress) noexcept {
+    return p.kind==Kind::Grab&&std::isfinite(progress)&&progress>p.startingEnd+1e-4&&progress<=1;
+}
 Frame interpolate(const Frame& a,const Frame& b,double t) noexcept {
     Quat end=b.rotation;if(dot(a.rotation,end)<0)end={-end.w,-end.x,-end.y,-end.z};
     Quat rotation{a.rotation.w+(end.w-a.rotation.w)*t,a.rotation.x+(end.x-a.rotation.x)*t,

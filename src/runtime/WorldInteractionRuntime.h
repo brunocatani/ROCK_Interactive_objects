@@ -29,6 +29,7 @@ private:
         bool manual{}, initialized{}, pending{}, desiredOpen{}, activationOpen{};
         std::uint32_t nativeState{};
         double pendingAge{};
+        int pushSettleDirection{};
     };
     struct Hand {
         bool down{true}, authored{}, visual{}, input{};
@@ -40,6 +41,7 @@ private:
         world::Vec3 grabOffset{}; // Raw palm minus source contact at acquisition.
         world::Vec3 previousPalm{};
         bool palmValid{};
+        std::size_t site{};
     };
     struct Scene;
     static void ROCK_CALL callback(const Context*,void*) noexcept;
