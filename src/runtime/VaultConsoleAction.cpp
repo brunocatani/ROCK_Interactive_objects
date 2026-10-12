@@ -1,4 +1,5 @@
 #include "VaultConsoleAction.h"
+#include "VaultDoorState.h"
 #include "NativeRuntimeGuard.h"
 #include "support/Logger.h"
 #include <RE/Bethesda/SendPapyrusEvent.h>
@@ -19,6 +20,8 @@ using Variable=RE::BSScript::Variable;
 using Object=RE::BSScript::Object;
 using Script=RE::BSTSmartPointer<Object>;
 using Callback=RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor>;
+std::atomic_bool repeat111{};
+std::atomic_bool repeat114{};
 VM* machine() {
     // Same witnessed GameVM+ B0 / VR VM identity as regular ROCK's native
     // object-placement script preparation. No NG std::function ABI dispatch.
@@ -32,14 +35,16 @@ struct Request;
 void cleanupLayer(Request&);
 struct Request {
     std::uint32_t ref{};std::uintptr_t root{};std::uint64_t reference{},quest{},alias{},createdLayer{};int stage{};
-    std::function<bool()> current;std::function<void(bool)> completed;bool finished{};
+    std::function<bool()> current;std::function<void(bool)> completed;bool finished{},restoring{};
+    std::uint32_t door{};
     bool live()const {
         if(!current())return false;
         auto* r=RE::TESForm::GetFormByID<RE::TESObjectREFR>(ref);auto* player=RE::PlayerCharacter::GetSingleton();
         if(!r||!player||r->IsDeleted()||r->IsDisabled()||reinterpret_cast<std::uintptr_t>(r->Get3D())!=root)return false;
+        if(restoring)return true;
         const auto d=r->GetPosition()-player->GetPosition();return d.x*d.x+d.y*d.y+d.z*d.z<=500*500;
     }
-    void finish(bool ok,const char* reason){if(finished)return;finished=true;if(!ok&&current())cleanupLayer(*this);logger::info("Vault console completion ref={:08X} accepted={} reason={}",ref,ok,reason);if(current())completed(ok);}
+    void finish(bool ok,const char* reason){if(finished)return;finished=true;if(!ok&&current())cleanupLayer(*this);if(door&&current())vault_door::finish(door,ok);logger::info("Vault console completion ref={:08X} accepted={} reason={}",ref,ok,reason);if(current())completed(ok);}
 };
 using Pending=std::shared_ptr<Request>;
 class Continuation final:public RE::BSScript::IStackCallbackFunctor {
@@ -104,6 +109,27 @@ void layer111(Pending p){
     });
     if(!vm||!Papyrus::detail::DispatchStaticCall(vm,RE::BSFixedString("InputEnableLayer"),RE::BSFixedString("Create"),done))p->finish(false,"input layer creation rejected");
 }
+void toggleDoor(Pending p,const char* scriptName,const char* aliasName){
+    auto* vm=machine();const auto script=bound(vm,p->quest,scriptName);Variable alias,done;
+    if(!property(vm,script,"GearDoorDONE",done)||!done.is<bool>()||!RE::BSScript::get<bool>(done)||!property(vm,script,aliasName,alias)||!objectHandle(alias)){p->finish(false,"initial vault opening must finish first");return;}
+    invoke(p,objectHandle(alias),"ReferenceAlias","GetRef",callback(p,[p](const Variable& value){
+        auto* vm=machine();const auto handle=objectHandle(value);
+        auto* door=vm&&handle?static_cast<RE::TESObjectREFR*>(vm->GetObjectHandlePolicy().GetObjectForHandle(static_cast<std::uint32_t>(RE::ENUM_FORM_ID::kREFR),handle)):nullptr;
+        if(!door){p->finish(false,"vault entrance alias unavailable");return;}
+        const auto decision=vault_door::begin(door->GetFormID());if(!decision.accepted){p->finish(false,decision.reason);return;}
+        p->door=door->GetFormID();
+        auto play=[p,handle,close=decision.close]{invoke(p,handle,"ObjectReference","PlayGamebryoAnimation",callback(p,[p](const Variable& played){
+            if(!played.is<bool>()||!RE::BSScript::get<bool>(played)){p->finish(false,"native vault sequence rejected");return;}
+            // The original quest opening is complete. Do not send the console's
+            // Stage4 marker or set its completion stage again on a repeat press.
+            p->finish(true,"reusable vault native sequence started");
+        }),RE::BSFixedString(close?"RIOClosing":"RIOOpening"),true,0.0f);};
+        if(p->ref==0x145DA1&&!decision.close){Variable blocker;
+            if(!property(vm,bound(vm,p->quest,"DN142QuestScript"),"VDoorCollision",blocker)||!objectHandle(blocker)){p->finish(false,"Vault 114 collision binding missing");return;}
+            invoke(p,objectHandle(blocker),"ObjectReference","DisableNoWait",callback(p,[play](const Variable&){play();}),false);
+        }else play();
+    }));
+}
 void start111(Pending p,VM* vm){
     auto* quest=RE::TESForm::GetFormByID(0x1CC2A);if(!quest){p->finish(false,"MQ102 missing");return;}
     p->quest=vm->GetObjectHandlePolicy().GetHandleForObject(static_cast<std::uint32_t>(quest->GetFormType()),quest);
@@ -113,7 +139,7 @@ void start111(Pending p,VM* vm){
         if(objectHandle(ref)!=p->reference){p->finish(false,"MQ102 alias points elsewhere");return;}
         invoke(p,p->quest,"Quest","GetStageDone",callback(p,[p](const Variable& done){
             if(!done.is<bool>()){p->finish(false,"MQ102 stage result invalid");return;}
-            if(RE::BSScript::get<bool>(done)){p->finish(true,"MQ102 button already completed");return;}
+            if(RE::BSScript::get<bool>(done)){toggleDoor(p,"mq03questscript","VaultGearDoor");return;}
             invoke(p,p->quest,"Quest","GetStageDone",callback(p,[p](const Variable& ready){
                 if(!ready.is<bool>()||!RE::BSScript::get<bool>(ready)){p->finish(false,"collect and equip the Pip-Boy first");return;}
                 auto* vm=machine();auto* player=RE::PlayerCharacter::GetSingleton();
@@ -158,7 +184,12 @@ void open(std::uint32_t ref,std::function<bool()> current,std::function<void(boo
     if(p->stage<=0||p->stage>65535||!property(vm,script,"VaultDoorConsoleLayer",layer)||objectHandle(layer)){p->finish(false,"invalid stage or native sequence busy");return;}
     invoke(p,p->quest,"Quest","GetStageDone",callback(p,[p](const Variable& done){
         if(!done.is<bool>()){p->finish(false,"quest stage result invalid");return;}
-        if(RE::BSScript::get<bool>(done)){p->finish(true,"vault button already completed");return;}
+        if(RE::BSScript::get<bool>(done)){
+            auto* vm=machine();auto* quest=RE::TESForm::GetFormByID(0x13B747);
+            const auto expected=vm&&quest?vm->GetObjectHandlePolicy().GetHandleForObject(static_cast<std::uint32_t>(quest->GetFormType()),quest):0;
+            if(p->ref==0x145DA1&&p->quest==expected&&p->stage==50)toggleDoor(p,"DN142QuestScript","GearDoor");
+            else p->finish(false,"no verified repeat-door binding for this console");return;
+        }
         invoke(p,p->reference,"ObjectReference","PlayAnimation",callback(p,[p](const Variable& played){
             if(!played.is<bool>()||!RE::BSScript::get<bool>(played)){p->finish(false,"native button animation rejected");return;}
             invoke(p,p->quest,"Quest","SetStage",callback(p,[p](const Variable& result){
@@ -168,4 +199,36 @@ void open(std::uint32_t ref,std::function<bool()> current,std::function<void(boo
         }),RE::BSFixedString("Stage3"));
     }),p->stage);
 }
+void restoreDoor(std::uint32_t ref,bool closed,std::function<bool()> current,std::function<void(bool)> completed){
+    auto p=std::make_shared<Request>();p->ref=ref;p->restoring=true;p->current=std::move(current);p->completed=std::move(completed);
+    auto* r=RE::TESForm::GetFormByID<RE::TESObjectREFR>(ref);auto* vm=machine();
+    if(!r||!r->Get3D()||!vm){p->finish(false,"vault restore reference unavailable");return;}
+    p->root=reinterpret_cast<std::uintptr_t>(r->Get3D());p->reference=vm->GetObjectHandlePolicy().GetHandleForObject(static_cast<std::uint32_t>(r->GetFormType()),r);
+    invoke(p,p->reference,"ObjectReference","PlayGamebryoAnimation",callback(p,[p,closed](const Variable& result){
+        if(!result.is<bool>()||!RE::BSScript::get<bool>(result)){p->finish(false,"vault endpoint restoration rejected");return;}
+        synchronizeCollision(p->ref,closed,p->current,[p](bool ok){p->finish(ok,"vault endpoint restoration");});
+    }),RE::BSFixedString(closed?"RIOClosedHold":"RIOOpenedHold"),true,0.0f);
+}
+void synchronizeCollision(std::uint32_t ref,bool closed,std::function<bool()> current,std::function<void(bool)> completed){
+    auto* r=RE::TESForm::GetFormByID<RE::TESObjectREFR>(ref);
+    if(!r||!r->GetObjectReference()){completed(false);return;}
+    if(r->GetObjectReference()->GetFormID()!=0xC01CA){completed(true);return;}
+    auto p=std::make_shared<Request>();p->ref=ref;p->restoring=true;p->current=std::move(current);p->completed=std::move(completed);
+    p->root=reinterpret_cast<std::uintptr_t>(r->Get3D());auto* vm=machine();auto* quest=RE::TESForm::GetFormByID(0x13B747);Variable value;
+    if(!vm||!quest){p->finish(false,"Vault 114 collision quest unavailable");return;}
+    const auto handle=vm->GetObjectHandlePolicy().GetHandleForObject(static_cast<std::uint32_t>(quest->GetFormType()),quest);
+    if(!property(vm,bound(vm,handle,"DN142QuestScript"),"VDoorCollision",value)||!objectHandle(value)){p->finish(false,"Vault 114 collision property unavailable");return;}
+    invoke(p,objectHandle(value),"ObjectReference",closed?"EnableNoWait":"DisableNoWait",callback(p,[p](const Variable&){p->finish(true,"Vault 114 blocker synchronized");}),false);
+}
+void refreshRepeatReadiness(){
+    auto* vm=machine();auto* quest=RE::TESForm::GetFormByID(0x1CC2A);Variable value;
+    if(!vm||!quest){repeat111=false;repeat114=false;return;}
+    const auto handle=vm->GetObjectHandlePolicy().GetHandleForObject(static_cast<std::uint32_t>(quest->GetFormType()),quest);
+    repeat111=property(vm,bound(vm,handle,"mq03questscript"),"GearDoorDONE",value)&&value.is<bool>()&&RE::BSScript::get<bool>(value);
+    quest=RE::TESForm::GetFormByID(0x13B747);if(!quest){repeat114=false;return;}
+    const auto second=vm->GetObjectHandlePolicy().GetHandleForObject(static_cast<std::uint32_t>(quest->GetFormType()),quest);
+    repeat114=property(vm,bound(vm,second,"DN142QuestScript"),"GearDoorDONE",value)&&value.is<bool>()&&RE::BSScript::get<bool>(value);
+}
+bool repeatReady(std::uint32_t ref) noexcept{return (ref==0x91A49&&repeat111.load())||(ref==0x145DA1&&repeat114.load());}
+void invalidate() noexcept{repeat111=false;repeat114=false;}
 }

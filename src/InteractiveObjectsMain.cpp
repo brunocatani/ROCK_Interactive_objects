@@ -7,6 +7,7 @@
 #include "runtime/CryopodRuntime.h"
 #include "runtime/WorldInteractionRuntime.h"
 #include "runtime/PowerArmorRuntime.h"
+#include "runtime/VaultDoorState.h"
 
 #include <Windows.h>
 
@@ -82,6 +83,7 @@ namespace
             rock_interactive_objects::PowerArmorRuntime::get().invalidate();
             rock_interactive_objects::CryopodRuntime::get().invalidate();
             rock_interactive_objects::PowerArmorRuntime::get().revert();
+            rock_interactive_objects::vault_door::revert();
             runtime.onNewGame();
             break;
         default:

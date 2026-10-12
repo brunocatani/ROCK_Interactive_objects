@@ -2,6 +2,7 @@
 
 #include "runtime/InteractiveObjectRuntime.h"
 #include "runtime/PowerArmorRuntime.h"
+#include "runtime/VaultDoorState.h"
 #include "support/Logger.h"
 
 namespace rock_interactive_objects::serialization
@@ -38,6 +39,7 @@ namespace rock_interactive_objects::serialization
                 InteractiveObjectRuntime::get().
                     onSerializationSave(serialization);
                 PowerArmorRuntime::get().save(serialization);
+                vault_door::save(serialization);
             } catch (const std::exception& error) {
                 logger::error(
                     "Serialization save boundary failed: {}.",
@@ -53,6 +55,7 @@ namespace rock_interactive_objects::serialization
                 serialization) noexcept
         {
             PowerArmorRuntime::get().revert();
+            vault_door::revert();
             try {
                 InteractiveObjectRuntime::get().
                     onSerializationLoad(serialization);
@@ -74,6 +77,7 @@ namespace rock_interactive_objects::serialization
             const F4SE::SerializationInterface*) noexcept
         {
             PowerArmorRuntime::get().revert();
+            vault_door::revert();
             try {
                 InteractiveObjectRuntime::get().
                     onSerializationRevert();

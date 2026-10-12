@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 4.2)
 
 set(NAME "ROCK_Interactive_objects")
 set(FRIENDLY_NAME "ROCK Interactive Objects")
-set(VERSION 0.7.0)
+set(VERSION 0.8.0)
 
 set(ROOT_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
 set(SOURCE_DIR "${ROOT_DIR}/src")
@@ -157,6 +157,8 @@ add_library(${PROJECT_NAME} SHARED
   "${SOURCE_DIR}/runtime/PowerArmorRuntime.h"
   "${SOURCE_DIR}/runtime/VaultConsoleAction.cpp"
   "${SOURCE_DIR}/runtime/VaultConsoleAction.h"
+  "${SOURCE_DIR}/runtime/VaultDoorState.cpp"
+  "${SOURCE_DIR}/runtime/VaultDoorState.h"
   "${SOURCE_DIR}/runtime/WorldInteractionRuntime.cpp"
   "${SOURCE_DIR}/runtime/WorldInteractionRuntime.h"
   "${SOURCE_DIR}/runtime/CryopodRuntime.cpp"
@@ -236,6 +238,7 @@ if(POST_BUILD_COPY_PLUGIN)
       COMMAND ${CMAKE_COMMAND} -E make_directory "${copy_path}/F4SE/Plugins"
       COMMAND ${CMAKE_COMMAND} -E copy "$<TARGET_FILE:${PROJECT_NAME}>" "${copy_path}/F4SE/Plugins/"
       COMMAND ${CMAKE_COMMAND} -E copy "$<TARGET_PDB_FILE:${PROJECT_NAME}>" "${copy_path}/F4SE/Plugins/"
+      COMMAND ${CMAKE_COMMAND} -E copy_directory "${ROOT_DIR}/assets/Meshes" "${copy_path}/Meshes"
       COMMENT "Deploying ${PROJECT_NAME} to '${copy_path}'"
     )
   endforeach()

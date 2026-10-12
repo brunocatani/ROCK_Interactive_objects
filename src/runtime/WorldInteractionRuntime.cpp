@@ -1,5 +1,6 @@
 #include "WorldInteractionRuntime.h"
 #include "VaultConsoleAction.h"
+#include "VaultDoorState.h"
 #include "WorldProfileData.h"
 #include "AuthoredScene.h"
 #include "NativeRuntimeGuard.h"
@@ -158,7 +159,7 @@ void WorldInteractionRuntime::connect() noexcept {
     }catch(const std::exception& e){logger::error("World interaction bind: {}",e.what());}catch(...){logger::error("World interaction bind failed");}
 }
 void WorldInteractionRuntime::dataReady() noexcept {ready_.store(true);connect();}
-void WorldInteractionRuntime::invalidate() noexcept {epoch_.fetch_add(1);}
+void WorldInteractionRuntime::invalidate() noexcept {epoch_.fetch_add(1);vault_door::invalidate();}
 void WorldInteractionRuntime::nativeActivation(std::uint32_t ref) noexcept {if(!ownActivation)externalRef_.store(ref);}
 void WorldInteractionRuntime::clearHand(int h) noexcept {
     auto& c=control_[h];if(c.authored)(void)touch_->clearAuthoredHand(client_.owner(),side[h]);
@@ -234,7 +235,7 @@ void WorldInteractionRuntime::activate(const Target& target,bool open) {
         if(profile->kind==world::Kind::CoveredButton){
             auto* reference=RE::TESForm::GetFormByID<RE::TESObjectREFR>(ref);
             if(!allows(reference,*profile)||reinterpret_cast<std::uintptr_t>(reference->Get3D())!=root){service.rejectedRef_.store(ref);return;}
-            try {vault_console::open(ref,[epoch]{return get().epoch_.load()==epoch;},[ref,epoch](bool ok){if(!ok&&get().epoch_.load()==epoch)get().rejectedRef_.store(ref);});}
+            try {vault_console::open(ref,[epoch]{return get().epoch_.load()==epoch;},[ref,epoch](bool ok){if(get().epoch_.load()==epoch&&(!ok||vault_console::repeatReady(ref)))get().rejectedRef_.store(ref);});}
             catch(...){logger::error("Vault console action failed ref={:08X}",ref);service.rejectedRef_.store(ref);}return;
         }
         struct Action {std::uint32_t ref;const Profile* profile;bool open;std::uintptr_t root;bool accepted{};};Action action{ref,profile,open,root};
@@ -283,6 +284,7 @@ void WorldInteractionRuntime::phase(const Context& c) {
         }return;
     }
     if(lastFrame_==c.frameIndex){report("duplicate-frame");return;}lastFrame_=c.frameIndex;scanDelay_-=std::clamp(double(c.deltaSeconds),0.,.1);scan();
+    if(c.frameIndex%30==0)vault_door::tick();
     report("scan-complete",armorStatus,armor.flags);
     const auto external=externalRef_.exchange(0);for(std::size_t i=0;i<targets_.size();++i){auto& t=targets_[i];if(t.ref&&t.ref==external){t.manual=false;t.pushSettleDirection=0;t.pending=false;t.initialized=false;t.completed=false;t.buttonProgress=0;t.graphStarted=t.graphReady=false;graphReplies_[i].store(0);if(heldTarget_==static_cast<int>(i)){clearHand(heldHand_);heldHand_=heldTarget_=-1;}}}
     const auto rejected=rejectedRef_.exchange(0);for(std::size_t i=0;i<targets_.size();++i){auto& t=targets_[i];if(t.ref&&t.ref==rejected){t.manual=false;t.pushSettleDirection=0;t.pending=false;t.initialized=false;t.completed=false;t.buttonProgress=0;t.graphStarted=t.graphReady=false;graphReplies_[i].store(0);if(heldTarget_==static_cast<int>(i)){clearHand(heldHand_);heldHand_=heldTarget_=-1;}}}
@@ -313,7 +315,8 @@ void WorldInteractionRuntime::phase(const Context& c) {
             t={};continue;}
         query.referenceFormId=t.ref;api::references::ReferenceInteractionV1 info{};
         const auto referenceStatus=references_->queryReferenceInteractionV1(client_.owner(),&query,&info);
-        if(referenceStatus!=api::Status::Ok||info.activationBlocked||info.furnitureInUse){
+        const bool reusable=t.profile->kind==world::Kind::CoveredButton&&vault_console::repeatReady(t.ref);
+        if(referenceStatus!=api::Status::Ok||(info.activationBlocked&&!reusable)||info.furnitureInUse){
             if(diagnose)logger::info("World target admission rejected ref={:08X} status={} flags={:X} blocked={} inUse={}",t.ref,static_cast<unsigned>(referenceStatus),info.flags,info.activationBlocked,info.furnitureInUse);
             if(!t.pending||t.profile->kind==world::Kind::Pump){t.manual=false;t.pushSettleDirection=0;}
             continue;
@@ -326,6 +329,7 @@ void WorldInteractionRuntime::phase(const Context& c) {
         const auto native=static_cast<std::uint32_t>(info.openState);
         if(t.pending){t.pendingAge+=c.deltaSeconds;if(native==(t.desiredOpen?1u:3u)){t.pending=false;}else if(t.pendingAge>10){logger::warn("World native state wait expired ref={:08X}",t.ref);t.pending=false;t.manual=false;t.pushSettleDirection=0;}}
         else if(t.nativeState&&native!=t.nativeState&&heldTarget_!=static_cast<int>(i)){t.manual=false;t.pushSettleDirection=0;t.progress=world::fit(*t.profile,std::span(s.locals).first(t.profile->tracks.size()));}
+        if(t.completed&&reusable){t.completed=false;t.manual=false;t.initialized=false;t.buttonProgress=0;t.graphStarted=t.graphReady=false;graphReplies_[i].store(0);}
         t.nativeState=native;if(t.completed)continue;admitted[i]=true;
         if(t.profile->kind==world::Kind::CoveredButton&&t.graphStarted&&!t.graphReady){
             const auto reply=graphReplies_[i].load();const auto expected=std::uint64_t(t.graphTicket)<<2;
