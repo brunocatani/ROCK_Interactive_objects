@@ -6,7 +6,10 @@ namespace rock_interactive_objects::world {
 using namespace mechanism;
 Profile atSite(const Profile& source,std::size_t site) noexcept {
     auto result=source;
-    if(site<source.grabSites.size()){result.contact=source.grabSites[site].contact;result.handRotation=source.grabSites[site].handRotation;}
+    if(site<source.grabSites.size()){
+        const auto& grip=source.grabSites[site];result.contact=grip.contact;result.handRotation=grip.handRotation;
+        if(!grip.frames.empty()){result.contactFrames=grip.frames;result.startingEnd=grip.startingEnd;}
+    }
     return result;
 }
 bool pushAllowed(const Profile& p,double progress) noexcept {
@@ -32,7 +35,10 @@ Frame hand(const Profile& p,double progress,bool left,double scale,const Frame& 
     auto rotation=p.handRotation;
     // Mirror wrist orientation through the local handle X plane and hand Z
     // plane, retaining the same physical surface point for either hand.
-    if(left){auto rows=cryo::toNiRotation(rotation);const double a[]{1,1,-1},b[]{-1,1,1};
+    // Door sites describe an anatomical approach basis for either wrist. The
+    // left rig/fingers already mirror across hand Z; reflecting the wrist in
+    // an arbitrary door-part X plane would turn it away from the handle.
+    if(left&&p.grabSites.empty()){auto rows=cryo::toNiRotation(rotation);const double a[]{1,1,-1},b[]{-1,1,1};
         for(int r=0;r<3;++r)for(int c=0;c<3;++c)rows[r*3+c]*=a[r]*b[c];rotation=cryo::fromNiRotation(rows).value_or(Quat{});}
     cryo::Grip grip;std::copy(p.fingers.begin(),p.fingers.end(),grip.fingers.begin());
     if(left)grip=cryo::mirrorGrip(grip);

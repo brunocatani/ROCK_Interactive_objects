@@ -40,6 +40,13 @@ int main(){try{
             const auto hand=w::hand(p,progress,left,1,root);
             check(m::length(c::point(hand,c::palmPoint(grip))-c::point(root,w::contact(p,progress)))<1e-5,"scaled instance contact drift");
             check(hand.scale==1,"object scale resized hand");
+            if(!original.grabSites.empty()){
+                const auto part=c::compose(root,w::sample(p.contactFrames,progress));
+                const auto outward=m::rotateVector(part.rotation,original.grabSites[site].outward);
+                check(m::dot(hand.position-c::point(root,w::contact(p,progress)),outward)>1,"door grip put wrist inside panel or reversed the approach");
+                const auto forward=m::rotateVector(hand.rotation,{1,0,0});
+                check(m::dot(forward,outward)<-.8,"door grip twisted wrist along or away from surface");
+            }
         }
         if(p.kind==w::Kind::Press){
             check(p.pressTravel>.1&&p.pressTravel<8,"invalid source button travel");

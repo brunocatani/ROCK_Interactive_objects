@@ -144,6 +144,8 @@ def author():
         p['grabSites']=sites
         p['surfaceEvidence']='nif_mcp native triangles; opposite handle-region surface intersections'
         report.append({'id':p['id'],'sites':sites,'thickness':hi-lo})
+    from fit_door_grips import fit
+    data=fit(data)
     (ROOT/'data/world-profiles.json').write_text(json.dumps(data,indent=2)+'\n')
     (folder/'bilateral-report.json').write_text(json.dumps(report,indent=2)+'\n')
     print('Authored',len(report),'two-sided door profiles')

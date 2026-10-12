@@ -9,7 +9,7 @@ using cryo::Vec3;
 using cryo::Quat;
 enum class Kind { Grab, Press, Pump };
 struct Track { std::string_view name; std::span<const Frame> samples; };
-struct GrabSite { Vec3 contact; Quat handRotation; Vec3 outward; };
+struct GrabSite { Vec3 contact; Quat handRotation; Vec3 outward; std::span<const Frame> frames; double startingEnd{}; };
 struct PushPart { std::string_view name; std::span<const Frame> samples; };
 struct Profile {
     std::string_view id, model, sourceHash;

@@ -42,7 +42,11 @@ for i,p in enumerate(data['profiles']):
     lines.append(f'inline constexpr std::array<std::uint32_t,{len(p["bases"])}> {prefix}bases{{'+','.join('0x'+b for b in p['bases'])+'};')
     sites=p.get('grabSites',[])
     assert len(sites) in (0,2)
-    lines.append(f'inline constexpr std::array<GrabSite,{len(sites)}> {prefix}sites{{{{'+','.join('{'+vector(s['contact'])+','+rotation(s['handRotation'])+','+vector(s['outward'])+'}' for s in sites)+'}};')
+    sitevalues=[]
+    for si,site in enumerate(sites):
+        name=f'{prefix}site{si}';frames(name,site.get('frames',[]))
+        sitevalues.append('{'+vector(site['contact'])+','+rotation(site['handRotation'])+','+vector(site['outward'])+','+name+','+number(site.get('startingEnd',0))+'}')
+    lines.append(f'inline constexpr std::array<GrabSite,{len(sites)}> {prefix}sites{{{{'+','.join(sitevalues)+'}};')
     parts=[]
     for pi,part in enumerate(p.get('pushParts',[])):
         assert part['node'] in p['tracks']
