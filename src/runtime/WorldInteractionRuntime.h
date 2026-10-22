@@ -5,8 +5,7 @@
 #include <ROCK/Input.h>
 #include <ROCK/Grab.h>
 #include <ROCK/Animation.h>
-#include <ROCK/References.h>
-#include <ROCK/TouchV1_1.h>
+#include <ROCK/Touch.h>
 #include <ROCK/Collision.h>
 #include <array>
 #include <atomic>
@@ -20,7 +19,7 @@ public:
     void invalidate() noexcept;
     void nativeActivation(std::uint32_t ref) noexcept;
 private:
-    using Context=rock::api::core::AnimationPhaseContextV1;
+    using Context=rock::api::animation::AnimationPhaseContext;
     struct Target {
         std::uint32_t ref{};
         const world::Profile* profile{};
@@ -62,13 +61,12 @@ private:
     static void resolve(void*) noexcept;
     static void write(void*) noexcept;
     rock::api::Client client_;
-    const rock::api::hands::ApiV1* hands_{};
-    const rock::api::input::ApiV1* input_{};
-    const rock::api::grab::ApiV1* grab_{};
-    const rock::api::animation::ApiV1* animation_{};
-    const rock::api::references::ApiV1* references_{};
-    const rock::api::collision::ApiV1* collision_{};
-    const rock::api::touch::v1_1::Api* touch_{};
+    const rock::api::hands::Api* hands_{};
+    const rock::api::input::Api* input_{};
+    const rock::api::grab::Api* grab_{};
+    const rock::api::animation::Api* animation_{};
+    const rock::api::collision::Api* collision_{};
+    const rock::api::touch::Api* touch_{};
     std::uint64_t callbackToken_{},seenEpoch_{},lastFrame_{},failureFrame_{};
     std::uint32_t diagnosticCountdown_{};
     std::atomic_bool ready_{};

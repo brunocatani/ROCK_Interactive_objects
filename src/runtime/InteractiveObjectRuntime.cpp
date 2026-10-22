@@ -192,7 +192,7 @@ namespace rock_interactive_objects
         }
 
         [[nodiscard]] constexpr std::uint32_t flag(
-            const rock::api::touch::TouchGrabTargetFlagV1
+            const rock::api::touch::TouchGrabTargetFlag
                 value) noexcept
         {
             return static_cast<std::uint32_t>(value);
@@ -1048,7 +1048,7 @@ namespace rock_interactive_objects
             return;
         }
         if (snapshot.size <
-                sizeof(rock::api::core::SnapshotV1) ||
+                sizeof(rock::api::core::Snapshot) ||
             snapshot.version !=
                 1 ||
             snapshot.providerReady == 0 ||
@@ -1113,9 +1113,9 @@ namespace rock_interactive_objects
             logger::info(
                 "ROCK touch-target lifecycle admitted: world={} "
                 "skeleton={} provider={} collision={}.",
-                snapshot.worldGeneration,
-                snapshot.skeletonGeneration,
-                snapshot.providerGeneration,
+                snapshot.sample.worldGeneration,
+                snapshot.sample.skeletonGeneration,
+                snapshot.sample.providerGeneration,
                 snapshot.collisionGeneration);
         }
 
@@ -1130,11 +1130,11 @@ namespace rock_interactive_objects
             _lastCollisionGeneration != 0;
         const bool generationsChanged =
             hasGenerationBaseline &&
-            (snapshot.worldGeneration !=
+            (snapshot.sample.worldGeneration !=
                     _lastWorldGeneration ||
-                snapshot.skeletonGeneration !=
+                snapshot.sample.skeletonGeneration !=
                     _lastSkeletonGeneration ||
-                snapshot.providerGeneration !=
+                snapshot.sample.providerGeneration !=
                     _lastProviderGeneration ||
                 snapshot.collisionGeneration !=
                     _lastCollisionGeneration);
@@ -1166,11 +1166,11 @@ namespace rock_interactive_objects
 
         _lastCellIdentity = cellIdentity;
         _lastWorldGeneration =
-            snapshot.worldGeneration;
+            snapshot.sample.worldGeneration;
         _lastSkeletonGeneration =
-            snapshot.skeletonGeneration;
+            snapshot.sample.skeletonGeneration;
         _lastProviderGeneration =
-            snapshot.providerGeneration;
+            snapshot.sample.providerGeneration;
         _lastCollisionGeneration =
             snapshot.collisionGeneration;
 
@@ -1698,7 +1698,7 @@ namespace rock_interactive_objects
                         reinterpret_cast<std::uintptr_t>(
                             collisionObject) &&
                     previous->lastProviderPhase !=
-                        rock::api::touch::TouchGrabPhaseV1::
+                        rock::api::touch::TouchGrabPhase::
                                 Invalidated) {
                     tracked = *previous;
                 } else {
@@ -1863,7 +1863,7 @@ namespace rock_interactive_objects
             return;
         }
         std::array<
-            rock::api::touch::TouchGrabStateV1,
+            rock::api::touch::TouchGrabState,
             kMaximumTrackedMechanisms>
             states{};
         std::uint32_t stateCount = 0;
@@ -1903,15 +1903,15 @@ namespace rock_interactive_objects
                 states[stateIndex];
             if (providerState.size <
                     sizeof(
-                        rock::api::touch::TouchGrabStateV1) ||
+                        rock::api::touch::TouchGrabState) ||
                 providerState.version !=
                     1 ||
                 providerState.worldGeneration !=
-                    snapshot.worldGeneration ||
+                    snapshot.sample.worldGeneration ||
                 providerState.skeletonGeneration !=
-                    snapshot.skeletonGeneration ||
+                    snapshot.sample.skeletonGeneration ||
                 providerState.providerGeneration !=
-                    snapshot.providerGeneration ||
+                    snapshot.sample.providerGeneration ||
                 providerState.collisionGeneration !=
                     snapshot.collisionGeneration) {
                 _forceRescan = true;
@@ -1961,14 +1961,14 @@ namespace rock_interactive_objects
                     (
                         providerState.flags &
                             static_cast<std::uint32_t>(
-                                rock::api::touch::TouchGrabStateFlagV1::
+                                rock::api::touch::TouchGrabStateFlag::
                                         CoordinateValid)
                     ) != 0;
                 if ((providerState.phase ==
-                            rock::api::touch::TouchGrabPhaseV1::
+                            rock::api::touch::TouchGrabPhase::
                                     Held ||
                         providerState.phase ==
-                            rock::api::touch::TouchGrabPhaseV1::
+                            rock::api::touch::TouchGrabPhase::
                                     Latched) &&
                     (!coordinateValid || !velocityValid)) {
                     logger::warn(
@@ -1989,10 +1989,10 @@ namespace rock_interactive_objects
 
                 if (tracked.nativeTakeoverRequested) {
                     if (providerState.phase ==
-                            rock::api::touch::TouchGrabPhaseV1::
+                            rock::api::touch::TouchGrabPhase::
                                     Yielded ||
                         providerState.phase ==
-                            rock::api::touch::TouchGrabPhaseV1::
+                            rock::api::touch::TouchGrabPhase::
                                     Invalidated) {
                         activatePreparedNativeTakeover(
                             tracked,
@@ -2002,7 +2002,7 @@ namespace rock_interactive_objects
                 }
 
                 switch (providerState.phase) {
-                case rock::api::touch::TouchGrabPhaseV1::Held:
+                case rock::api::touch::TouchGrabPhase::Held:
                     if (tracked.state.authority() !=
                         mechanism::MechanismAuthority::
                             PlayerDriven) {
@@ -2016,7 +2016,7 @@ namespace rock_interactive_objects
                             q,
                             qVelocity));
                     break;
-                case rock::api::touch::TouchGrabPhaseV1::Latched:
+                case rock::api::touch::TouchGrabPhase::Latched:
                     if (tracked.state.authority() !=
                         mechanism::MechanismAuthority::
                             PlayerDriven) {
@@ -2033,27 +2033,27 @@ namespace rock_interactive_objects
                     static_cast<void>(
                         tracked.state.releasePlayerDrive());
                     break;
-                case rock::api::touch::TouchGrabPhaseV1::Yielded:
+                case rock::api::touch::TouchGrabPhase::Yielded:
                     static_cast<void>(
                         tracked.state.yieldToNative());
                     break;
-                case rock::api::touch::TouchGrabPhaseV1::
+                case rock::api::touch::TouchGrabPhase::
                         Invalidated:
                     static_cast<void>(
                         tracked.state.yieldToNative());
                     _forceRescan = true;
                     break;
-                case rock::api::touch::TouchGrabPhaseV1::Armed:
-                case rock::api::touch::TouchGrabPhaseV1::Inactive:
+                case rock::api::touch::TouchGrabPhase::Armed:
+                case rock::api::touch::TouchGrabPhase::Inactive:
                 default:
                     break;
                 }
 
                 if (providerState.phase ==
-                        rock::api::touch::TouchGrabPhaseV1::
+                        rock::api::touch::TouchGrabPhase::
                                 Held ||
                     providerState.phase ==
-                        rock::api::touch::TouchGrabPhaseV1::
+                        rock::api::touch::TouchGrabPhase::
                                 Latched) {
                     const auto semanticUpdate =
                         tracked.semantic.observe(
@@ -2075,10 +2075,10 @@ namespace rock_interactive_objects
                     persistTracked(tracked);
                 } else if (
                     providerState.phase ==
-                        rock::api::touch::TouchGrabPhaseV1::
+                        rock::api::touch::TouchGrabPhase::
                                 Yielded ||
                     providerState.phase ==
-                        rock::api::touch::TouchGrabPhaseV1::
+                        rock::api::touch::TouchGrabPhase::
                                 Invalidated) {
                     const auto semanticUpdate =
                         tracked.semantic.invalidate(false);
@@ -2295,7 +2295,7 @@ namespace rock_interactive_objects
                 tracked.lastProviderSequence = 0;
                 tracked.lastSemanticUpdateFrame = 0;
                 tracked.lastProviderPhase =
-                    rock::api::touch::TouchGrabPhaseV1::
+                    rock::api::touch::TouchGrabPhase::
                             Inactive;
                 if (resumed) {
                     persistTracked(tracked);
@@ -2546,7 +2546,7 @@ namespace rock_interactive_objects
             snapshot) noexcept
     {
         std::array<
-            rock::api::touch::TouchGrabTargetV1,
+            rock::api::touch::TouchGrabTarget,
             kMaximumTrackedMechanisms>
             targets{};
         std::size_t targetCount = 0;
@@ -2601,28 +2601,28 @@ namespace rock_interactive_objects
             target.kind =
                 definition.kind ==
                     mechanism::MechanismKind::Revolute ?
-                rock::api::touch::TouchGrabKindV1::
+                rock::api::touch::TouchGrabKind::
                         LimitedHinge :
-                rock::api::touch::TouchGrabKindV1::
+                rock::api::touch::TouchGrabKind::
                         LimitedPrismatic;
             target.flags =
                 flag(
-                    rock::api::touch::TouchGrabTargetFlagV1::
+                    rock::api::touch::TouchGrabTargetFlag::
                             AllowRightHand) |
                 flag(
-                    rock::api::touch::TouchGrabTargetFlagV1::
+                    rock::api::touch::TouchGrabTargetFlag::
                             AllowLeftHand) |
                 flag(
-                    rock::api::touch::TouchGrabTargetFlagV1::
+                    rock::api::touch::TouchGrabTargetFlag::
                             AllowTwoHands) |
                 flag(
-                    rock::api::touch::TouchGrabTargetFlagV1::
+                    rock::api::touch::TouchGrabTargetFlag::
                             LatchOnRelease) |
                 flag(
-                    rock::api::touch::TouchGrabTargetFlagV1::
+                    rock::api::touch::TouchGrabTargetFlag::
                             MatchKeyframedMotion) |
                 flag(
-                    rock::api::touch::TouchGrabTargetFlagV1::
+                    rock::api::touch::TouchGrabTargetFlag::
                             MatchDynamicMotion);
             target.bodyId = tracked.bodyId;
             target.referenceFormId =
@@ -2631,11 +2631,11 @@ namespace rock_interactive_objects
                 tracked.nativeHandle;
             target.leaseFrames = kTargetLeaseFrames;
             target.worldGeneration =
-                snapshot.worldGeneration;
+                snapshot.sample.worldGeneration;
             target.skeletonGeneration =
-                snapshot.skeletonGeneration;
+                snapshot.sample.skeletonGeneration;
             target.providerGeneration =
-                snapshot.providerGeneration;
+                snapshot.sample.providerGeneration;
             target.pivotWorldGame = {
                 pivot.x,
                 pivot.y,
@@ -2665,7 +2665,7 @@ namespace rock_interactive_objects
             rockApiClient().publishTouchTargets(
                 kTouchScopeToken,
                 std::span<const
-                    rock::api::touch::TouchGrabTargetV1>{
+                    rock::api::touch::TouchGrabTarget>{
                     targets.data(),
                     targetCount
                 });
@@ -3354,7 +3354,7 @@ namespace rock_interactive_objects
             nextTargetGeneration();
         tracked.lastProviderSequence = 0;
         tracked.lastProviderPhase =
-            rock::api::touch::TouchGrabPhaseV1::
+            rock::api::touch::TouchGrabPhase::
                 Inactive;
         markNativeSemanticAuthorityReady(tracked);
         logger::info(
@@ -3389,7 +3389,7 @@ namespace rock_interactive_objects
         prepareNativeTakeover(tracked, disposition);
 
         if (tracked.lastProviderPhase ==
-            rock::api::touch::TouchGrabPhaseV1::
+            rock::api::touch::TouchGrabPhase::
                 Held) {
             const auto result =
                 rockApiClient().requestTouchYield(

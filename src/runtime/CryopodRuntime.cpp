@@ -12,16 +12,16 @@ namespace rock_interactive_objects
 {
     namespace {
         namespace api=rock::api;
-        using Context=api::core::AnimationPhaseContextV1;
+        using Context=api::animation::AnimationPhaseContext;
         thread_local bool ownActivation=false;
         constexpr api::Hand hands[2]{api::Hand::Right,api::Hand::Left};
         constexpr std::uint32_t leaseFrames=3;
-        constexpr auto requiredFlags=static_cast<std::uint32_t>(api::core::AnimationPhaseContextFlagV1::RockEnabled)|
-            static_cast<std::uint32_t>(api::core::AnimationPhaseContextFlagV1::ProviderReady)|
-            static_cast<std::uint32_t>(api::core::AnimationPhaseContextFlagV1::SkeletonReady)|
-            static_cast<std::uint32_t>(api::core::AnimationPhaseContextFlagV1::VisualWritesAllowed);
-        constexpr auto blockedFlags=static_cast<std::uint32_t>(api::core::AnimationPhaseContextFlagV1::MenuBlocking)|
-            static_cast<std::uint32_t>(api::core::AnimationPhaseContextFlagV1::ConfigBlocking);
+        constexpr auto requiredFlags=static_cast<std::uint32_t>(api::animation::AnimationPhaseContextFlag::RockEnabled)|
+            static_cast<std::uint32_t>(api::animation::AnimationPhaseContextFlag::ProviderReady)|
+            static_cast<std::uint32_t>(api::animation::AnimationPhaseContextFlag::SkeletonReady)|
+            static_cast<std::uint32_t>(api::animation::AnimationPhaseContextFlag::VisualWritesAllowed);
+        constexpr auto blockedFlags=static_cast<std::uint32_t>(api::animation::AnimationPhaseContextFlag::MenuBlocking)|
+            static_cast<std::uint32_t>(api::animation::AnimationPhaseContextFlag::ConfigBlocking);
 
         template<class T> bool current(const T& sample,const Context& frame) noexcept {
             return sample.worldGeneration==frame.worldGeneration && sample.skeletonGeneration==frame.skeletonGeneration &&
@@ -145,11 +145,11 @@ namespace rock_interactive_objects
             const auto query=module?reinterpret_cast<api::QueryInterfaceV1>(GetProcAddress(module,api::kQueryExportName)):nullptr;
             auto status=client_.connect(query,"ROCK_Interactive_objects_Cryopod");
             if(status!=api::Status::Ok){logger::warn("Cryopod waiting for regular ROCK: status={}",static_cast<unsigned>(status));return;}
-            const api::core::ApiV1* core{};
-            if((status=client_.acquire(5,core))!=api::Status::Ok || (status=client_.acquire(1,hands_))!=api::Status::Ok || (status=client_.acquire(3,input_))!=api::Status::Ok ||
-                (status=client_.acquire(3,animation_))!=api::Status::Ok || (status=client_.acquire(1,grab_))!=api::Status::Ok ||
-                (status=client_.acquire(1,references_))!=api::Status::Ok || (status=client_.acquire(3,touch_))!=api::Status::Ok ||
-                (status=client_.core()->registerAnimationPhaseCallbackV1(client_.owner(),phaseCallback,this,&callback_))!=api::Status::Ok){
+            const api::core::Api* core{};
+            if((status=client_.acquire(1,core))!=api::Status::Ok || (status=client_.acquire(1,hands_))!=api::Status::Ok || (status=client_.acquire(3,input_))!=api::Status::Ok ||
+                (status=client_.acquire(7,animation_))!=api::Status::Ok || (status=client_.acquire(1,grab_))!=api::Status::Ok ||
+                (status=client_.acquire(3,touch_))!=api::Status::Ok ||
+                (status=animation_->registerAnimationPhaseCallback(client_.owner(),phaseCallback,this,&callback_))!=api::Status::Ok){
                 logger::error("Cryopod provider negotiation failed: status={}",static_cast<unsigned>(status));(void)client_.close();return;
             }
             boundReady_.store(true,std::memory_order_release);
@@ -163,8 +163,8 @@ namespace rock_interactive_objects
     void CryopodRuntime::clearHand(int hand) noexcept {
         if(!client_.owner())return;
         if(authoredLease_[hand]&&touch_){const auto s=touch_->clearAuthoredHand(client_.owner(),hands[hand]);if(s!=api::Status::Ok&&s!=api::Status::NotReady)logger::warn("Cryopod authored cleanup status={}",static_cast<unsigned>(s));}
-        if(visualLease_[hand]&&animation_){const auto s=animation_->clearHandVisualAuthorityV1(client_.owner(),hands[hand]);if(s!=api::Status::Ok&&s!=api::Status::NotReady)logger::warn("Cryopod visual cleanup status={}",static_cast<unsigned>(s));}
-        if(inputLease_[hand]&&input_){const auto s=input_->clearHandInputSuppressionV1(client_.owner(),hands[hand]);if(s!=api::Status::Ok&&s!=api::Status::NotReady)logger::warn("Cryopod input cleanup status={}",static_cast<unsigned>(s));}
+        if(visualLease_[hand]&&animation_){const auto s=animation_->clearHandVisualAuthority(client_.owner(),hands[hand]);if(s!=api::Status::Ok&&s!=api::Status::NotReady)logger::warn("Cryopod visual cleanup status={}",static_cast<unsigned>(s));}
+        if(inputLease_[hand]&&input_){const auto s=input_->clearHandInputSuppression(client_.owner(),hands[hand]);if(s!=api::Status::Ok&&s!=api::Status::NotReady)logger::warn("Cryopod input cleanup status={}",static_cast<unsigned>(s));}
         inputLease_[hand]=visualLease_[hand]=authoredLease_[hand]=false;
     }
     void CryopodRuntime::clearState(const char* reason) noexcept {
@@ -173,17 +173,17 @@ namespace rock_interactive_objects
         requestEpoch_.fetch_add(1,std::memory_order_acq_rel);
     }
     bool CryopodRuntime::suppress(int hand,const Context& c) noexcept {
-        api::input::HandInputSuppressionRequestV1 request{};request.hand=hands[hand];
-        request.flags=static_cast<std::uint32_t>(api::input::HandInputSuppressionFlagV1::SuppressOpenVrGameInput)|
-            static_cast<std::uint32_t>(api::input::HandInputSuppressionFlagV1::SuppressHeldWeaponTriggerEquip);
+        api::input::HandInputSuppressionRequest request{};request.hand=hands[hand];
+        request.flags=static_cast<std::uint32_t>(api::input::HandInputSuppressionFlag::SuppressOpenVrGameInput)|
+            static_cast<std::uint32_t>(api::input::HandInputSuppressionFlag::SuppressHeldWeaponTriggerEquip);
         request.leaseFrames=leaseFrames;request.worldGeneration=c.worldGeneration;request.skeletonGeneration=c.skeletonGeneration;request.providerGeneration=c.providerGeneration;
-        const auto s=input_->setHandInputSuppressionV1(client_.owner(),&request);if(s==api::Status::Ok)inputLease_[hand]=true;return s==api::Status::Ok;
+        const auto s=input_->setHandInputSuppression(client_.owner(),&request);if(s==api::Status::Ok)inputLease_[hand]=true;return s==api::Status::Ok;
     }
     bool CryopodRuntime::authoredHand(int hand,cryo::Vec3 contact,std::uint32_t flags) noexcept {
-        api::touch::v1_1::AuthoredHand request{};request.hand=hands[hand];request.flags=flags;
+        api::touch::AuthoredHand request{};request.hand=hands[hand];request.flags=flags;
         request.referenceFormId=cryo::kLeverReference;request.leaseFrames=leaseFrames;
         request.contactWorldGame={static_cast<float>(contact.x),static_cast<float>(contact.y),static_cast<float>(contact.z)};
-        auto status=touch_->v1.getSample(client_.owner(),&request.sample);
+        auto status=touch_->getSample(client_.owner(),&request.sample);
         if(status==api::Status::Ok)status=touch_->setAuthoredHand(client_.owner(),&request);
         if(status==api::Status::Ok)authoredLease_[hand]=true;
         else if(authoredStatus_[hand]!=static_cast<std::uint32_t>(status))logger::warn("Cryopod authored handle rejected hand={} status={} flags={}",hand,static_cast<unsigned>(status),flags);
@@ -191,11 +191,11 @@ namespace rock_interactive_objects
         return status==api::Status::Ok;
     }
     bool CryopodRuntime::presentHand(int hand,const cryo::Frame& parent,const Context& c) noexcept {
-        api::animation::HandVisualAuthorityRequestV1 request{};request.hand=hands[hand];request.flags=3;request.priority=450;
+        api::animation::HandVisualAuthorityRequest request{};request.hand=hands[hand];request.flags=3;request.priority=450;
         request.fingerLocalTransformMask=0x7fff;request.worldTransform=providerFrame(cryo::placedHand(parent,drive_.angle(),grips_[hand],rawHands_[hand].scale));
         for(int i=0;i<15;++i)request.fingerLocalTransforms[i]=providerFrame(grips_[hand].fingers[i]);
         request.leaseFrames=leaseFrames;request.worldGeneration=c.worldGeneration;request.skeletonGeneration=c.skeletonGeneration;request.providerGeneration=c.providerGeneration;
-        const auto s=animation_->setHandVisualAuthorityV1(client_.owner(),&request);if(s==api::Status::Ok)visualLease_[hand]=true;
+        const auto s=animation_->setHandVisualAuthority(client_.owner(),&request);if(s==api::Status::Ok)visualLease_[hand]=true;
         if(s!=api::Status::Ok)logger::warn("Cryopod hand pose rejected status={}",static_cast<unsigned>(s));return s==api::Status::Ok;
     }
     void CryopodRuntime::queueActivation(bool open) {
@@ -223,7 +223,7 @@ namespace rock_interactive_objects
         catch(...){logger::error("Cryopod phase failed.");self.clearState("phase exception");}
     }
     void CryopodRuntime::phase(const Context& c) {
-        if(c.phase!=api::core::AnimationPhaseV1::BeforeRock&&c.phase!=api::core::AnimationPhaseV1::AfterRock)return;
+        if(c.phase!=api::animation::AnimationPhase::BeforeRock&&c.phase!=api::animation::AnimationPhase::AfterRock)return;
         if(!dataReady_.load(std::memory_order_acquire)||!boundReady_.load(std::memory_order_acquire))return;
         const auto reset=resetEpoch_.load(std::memory_order_acquire);
         const std::array<std::uint32_t,3> generations{c.worldGeneration,c.skeletonGeneration,c.providerGeneration};
@@ -241,10 +241,10 @@ namespace rock_interactive_objects
         if(!inRoom_){logger::info("Cryopod target loaded: angle={:.2f} node={:X} parentScale={:.3f}",scene.angle*180/3.141592653589793,reinterpret_cast<std::uintptr_t>(scene.lever),scene.parent.scale);inRoom_=true;lastFailure_=-1;}
         const auto identity=reinterpret_cast<std::uintptr_t>(scene.lever);
         if(nodeIdentity_&&nodeIdentity_!=identity)clearState("target 3D replaced");nodeIdentity_=identity;
-        api::references::ReferenceQueryV1 query{};query.referenceFormId=cryo::kLeverReference;query.worldGeneration=c.worldGeneration;query.skeletonGeneration=c.skeletonGeneration;query.providerGeneration=c.providerGeneration;
-        api::references::ReferenceInteractionV1 info{};
-        const auto status=references_->queryReferenceInteractionV1(client_.owner(),&query,&info);
-        const auto detailFlags=static_cast<std::uint32_t>(api::references::TargetDetailFlagV1::OpenState)|static_cast<std::uint32_t>(api::references::TargetDetailFlagV1::ActivationBlocked);
+        api::grab::ReferenceQuery query{};query.referenceFormId=cryo::kLeverReference;query.worldGeneration=c.worldGeneration;query.skeletonGeneration=c.skeletonGeneration;query.providerGeneration=c.providerGeneration;
+        api::grab::ReferenceInteraction info{};
+        const auto status=grab_->queryReferenceInteraction(client_.owner(),&query,&info);
+        const auto detailFlags=static_cast<std::uint32_t>(api::grab::TargetDetailFlag::OpenState)|static_cast<std::uint32_t>(api::grab::TargetDetailFlag::ActivationBlocked);
         if(status!=api::Status::Ok||(info.flags&detailFlags)!=detailFlags||info.baseFormId!=cryo::kLeverBase){
             const int failure=1000+static_cast<int>(status);if(lastFailure_!=failure){lastFailure_=failure;logger::warn("Cryopod reference query unavailable: status={} flags={:X} base={:08X}",static_cast<unsigned>(status),info.flags,info.baseFormId);}
             clearState("native reference state unavailable");return;
@@ -252,10 +252,10 @@ namespace rock_interactive_objects
         // The authored fixture is the normal FRIK hand profile. Do not apply
         // its bone translations to a power-armor skeleton.
         auto playerQuery=query;playerQuery.referenceFormId=0x14;
-        api::references::PowerArmorTargetV1 armor{};
-        const auto armorStatus=references_->queryPowerArmorTargetV1(client_.owner(),&playerQuery,&armor);
-        const auto classified=static_cast<std::uint32_t>(api::references::TargetDetailFlagV1::PowerArmorClassification);
-        const auto inArmor=static_cast<std::uint32_t>(api::references::TargetDetailFlagV1::PowerArmorActor);
+        api::grab::PowerArmorTarget armor{};
+        const auto armorStatus=grab_->queryPowerArmorTarget(client_.owner(),&playerQuery,&armor);
+        const auto classified=static_cast<std::uint32_t>(api::grab::TargetDetailFlag::PowerArmorClassification);
+        const auto inArmor=static_cast<std::uint32_t>(api::grab::TargetDetailFlag::PowerArmorActor);
         if(armorStatus!=api::Status::Ok||(armor.flags&classified)==0||(armor.flags&inArmor)!=0){
             const int failure=2000+static_cast<int>(armorStatus)+((armor.flags&inArmor)!=0?500:0);
             if(lastFailure_!=failure){lastFailure_=failure;logger::info("Cryopod normal-hand profile unavailable: status={} armorFlags={:X}",static_cast<unsigned>(armorStatus),armor.flags);}
@@ -268,7 +268,7 @@ namespace rock_interactive_objects
         if(!gate_.pending()&&knownNative_!=cryo::DoorState::None&&native!=knownNative_)clearState("external native state changed");knownNative_=native;
         if(!manual_)drive_.reset(scene.angle);
 
-        if(c.phase==api::core::AnimationPhaseV1::BeforeRock && lastDriveFrame_!=c.frameIndex){
+        if(c.phase==api::animation::AnimationPhase::BeforeRock && lastDriveFrame_!=c.frameIndex){
             lastDriveFrame_=c.frameIndex;
             progressLogAge_+=std::clamp(static_cast<double>(c.deltaSeconds),0.,.25);
             if(gate_.pending()){
@@ -282,19 +282,19 @@ namespace rock_interactive_objects
                 else if(pendingSeconds_>10){logger::error("Cryopod transition timeout: ticket={} nativeState={} blocked={}",pendingTicket_,static_cast<unsigned>(native),blocked);clearState("native transition timeout");return;}
             }
             for(int hand=0;hand<2;++hand){
-                api::input::RawWandButtonStateV1 button{};api::hands::HandFrameV1 raw{};api::grab::HandInteractionStateV1 occupation{};
-                const bool sampled=input_->getRawWandButtonStateV1(client_.owner(),hands[hand],2,&button)==api::Status::Ok && button.available && button.sampleAgeMilliseconds<=100 &&
-                    hands_->getHandFrameV1(client_.owner(),hands[hand],&raw)==api::Status::Ok && (raw.flags&1)!=0 && current(raw,c);
+                api::input::RawWandButtonState button{};api::hands::HandFrame raw{};api::grab::HandInteractionState occupation{};
+                const bool sampled=input_->getRawWandButtonState(client_.owner(),hands[hand],2,&button)==api::Status::Ok && button.available && button.sampleAgeMilliseconds<=100 &&
+                    hands_->getHandFrame(client_.owner(),hands[hand],&raw)==api::Status::Ok && (raw.flags&1)!=0 && current(raw.sample,c);
                 const bool down=sampled&&button.held;const bool pressed=down&&!wasDown_[hand];wasDown_[hand]=sampled?down:true;
                 const auto handFrame=sampled?readFrame(raw.transform):std::nullopt;
-                const bool free=grab_->getHandInteractionStateV1(client_.owner(),hands[hand],&occupation)==api::Status::Ok && current(occupation,c) && (occupation.flags&1)!=0 &&
-                    (occupation.phase==api::grab::HandInteractionPhaseV1::Idle||occupation.phase==api::grab::HandInteractionPhaseV1::Touching) &&
-                    (occupation.flags&(static_cast<std::uint32_t>(api::grab::HandInteractionFlagV1::RockGripActive)|static_cast<std::uint32_t>(api::grab::HandInteractionFlagV1::TouchGrab)|static_cast<std::uint32_t>(api::grab::HandInteractionFlagV1::NativeWeaponCarry)))==0;
+                const bool free=grab_->getHandInteractionState(client_.owner(),hands[hand],&occupation)==api::Status::Ok && current(occupation,c) && (occupation.flags&1)!=0 &&
+                    (occupation.phase==api::grab::HandInteractionPhase::Idle||occupation.phase==api::grab::HandInteractionPhase::Touching) &&
+                    (occupation.flags&(static_cast<std::uint32_t>(api::grab::HandInteractionFlag::RockGripActive)|static_cast<std::uint32_t>(api::grab::HandInteractionFlag::TouchGrab)|static_cast<std::uint32_t>(api::grab::HandInteractionFlag::NativeWeaponCarry)))==0;
                 if(pressed&&handFrame&&heldHand_<0){
                     const auto probePalm=cryo::point(*handFrame,cryo::palmPoint(grips_[hand]));
                     const auto probeContact=cryo::point(cryo::compose(scene.parent,cryo::leverFrame(drive_.angle())),grips_[hand].contact);
                     const auto distance=mechanism::length(probePalm-probeContact);
-                    if(distance<24)logger::info("Cryopod grab press hand={} distance={:.2f} free={} phase={} flags={:X} rawFrame={} frame={}",hand,distance,free,static_cast<unsigned>(occupation.phase),occupation.flags,raw.frameIndex,c.frameIndex);
+                    if(distance<24)logger::info("Cryopod grab press hand={} distance={:.2f} free={} phase={} flags={:X} rawFrame={} frame={}",hand,distance,free,static_cast<unsigned>(occupation.phase),occupation.flags,raw.sample.frameIndex,c.frameIndex);
                 }
                 if(!handFrame||!free){if(heldHand_==hand){logger::info("Cryopod hand released: tracking/ownership unavailable");drive_.release();heldHand_=-1;}clearHand(hand);continue;}
                 rawHands_[hand]=*handFrame;
@@ -320,10 +320,10 @@ namespace rock_interactive_objects
                     else (void)drive_.begin(drive_.angle(),cryo::localPoint(scene.parent,palm));
                     if(!authoredHand(hand,contact,6)||!suppress(hand,c)){clearState("held authority rejected");return;}
                 }else if(heldHand_<0&&!gate_.pending()&&!blocked&&(native==cryo::DoorState::Open||native==cryo::DoorState::Closed)&&distance<=grips_[hand].radius*scene.parent.scale){
-                    api::input::HandInputSuppressionStateV1 suppression{};
-                    if(input_->getHandInputSuppressionStateV1(client_.owner(),hands[hand],&suppression)!=api::Status::Ok || (suppression.effectiveFlags&~suppression.callerFlags)!=0){clearHand(hand);continue;}
+                    api::input::HandInputSuppressionState suppression{};
+                    if(input_->getHandInputSuppressionState(client_.owner(),hands[hand],&suppression)!=api::Status::Ok || (suppression.effectiveFlags&~suppression.callerFlags)!=0){clearHand(hand);continue;}
                     if(!authoredHand(hand,contact,3)){clearHand(hand);continue;}
-                    if(pressed&&drive_.begin(drive_.angle(),cryo::localPoint(scene.parent,palm))){heldHand_=hand;manual_=true;grabStartAngle_=drive_.angle();movedDuringGrab_=false;lastQuarter_=-1;progressLogAge_=1;if(!authoredHand(hand,contact,6)||!suppress(hand,c)){clearState("held authority rejected");return;}logger::info("Cryopod grip acquired hand={} frame={} rawFrame={} distance={:.2f} angle={:.2f}",hand,c.frameIndex,raw.frameIndex,distance,drive_.angle()*180/3.141592653589793);}
+                    if(pressed&&drive_.begin(drive_.angle(),cryo::localPoint(scene.parent,palm))){heldHand_=hand;manual_=true;grabStartAngle_=drive_.angle();movedDuringGrab_=false;lastQuarter_=-1;progressLogAge_=1;if(!authoredHand(hand,contact,6)||!suppress(hand,c)){clearState("held authority rejected");return;}logger::info("Cryopod grip acquired hand={} frame={} rawFrame={} distance={:.2f} angle={:.2f}",hand,c.frameIndex,raw.sample.frameIndex,distance,drive_.angle()*180/3.141592653589793);}
                 }else {
                     if(heldHand_<0&&!gate_.pending()&&!blocked&&distance<=80&&
                         (native==cryo::DoorState::Open||native==cryo::DoorState::Closed))
@@ -337,7 +337,7 @@ namespace rock_interactive_objects
                 if(const auto request=gate_.request(drive_.angle(),native,blocked,movedDuringGrab_))queueActivation(*request);
             }
         }
-        if(c.phase==api::core::AnimationPhaseV1::AfterRock&&lastPresentFrame_!=c.frameIndex){
+        if(c.phase==api::animation::AnimationPhase::AfterRock&&lastPresentFrame_!=c.frameIndex){
             lastPresentFrame_=c.frameIndex;
             if(manual_){Write write{&scene,drive_.angle()};const auto applied=native_runtime::guardedInvoke(writeScene,&write);if(!applied.completed){logger::error("Cryopod scene write rejected code={:08X}",applied.exceptionCode);clearState("scene write failed");return;}}
             if(heldHand_>=0&&!presentHand(heldHand_,scene.parent,c))clearState("hand pose unavailable");

@@ -3,7 +3,7 @@
 #include <ROCK/Touch.h>
 #include <ROCK/Collision.h>
 namespace rock_interactive_objects {
-struct RockFrame : rock::api::core::SnapshotV1 {
+struct RockFrame : rock::api::core::Snapshot {
     std::uintptr_t bhkWorld{}, hknpWorld{}; // Consumer-owned native witnesses for this callback only.
     std::uint32_t collisionGeneration{};
 };

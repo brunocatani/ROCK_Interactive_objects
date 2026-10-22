@@ -44,10 +44,10 @@ bool nativeReady() noexcept {
     return true;
 }
 using world::Frame;using world::Vec3;using world::Profile;
-constexpr auto requireFlags=static_cast<std::uint32_t>(api::core::AnimationPhaseContextFlagV1::RockEnabled)|
-    static_cast<std::uint32_t>(api::core::AnimationPhaseContextFlagV1::ProviderReady)|
-    static_cast<std::uint32_t>(api::core::AnimationPhaseContextFlagV1::SkeletonReady)|
-    static_cast<std::uint32_t>(api::core::AnimationPhaseContextFlagV1::VisualWritesAllowed);
+constexpr auto requireFlags=static_cast<std::uint32_t>(api::animation::AnimationPhaseContextFlag::RockEnabled)|
+    static_cast<std::uint32_t>(api::animation::AnimationPhaseContextFlag::ProviderReady)|
+    static_cast<std::uint32_t>(api::animation::AnimationPhaseContextFlag::SkeletonReady)|
+    static_cast<std::uint32_t>(api::animation::AnimationPhaseContextFlag::VisualWritesAllowed);
 bool samePath(std::string_view a,std::string_view b) noexcept {
     if(b.starts_with("meshes/"))b.remove_prefix(7);
     if(a.starts_with("meshes/"))a.remove_prefix(7);
@@ -64,7 +64,7 @@ bool allows(RE::TESObjectREFR* ref,const Profile& p) {
     if(auto* lock=ref->GetLock();lock&&(lock->flags&1))return false;
     return !ref->extraList||!ref->extraList->GetByType<RE::ExtraTeleport>();
 }
-template<class T> bool current(const T& s,const api::core::AnimationPhaseContextV1& c) {
+template<class T> bool current(const T& s,const api::animation::AnimationPhaseContext& c) {
     return s.worldGeneration==c.worldGeneration&&s.skeletonGeneration==c.skeletonGeneration&&s.providerGeneration==c.providerGeneration&&s.frameIndex<=c.frameIndex&&c.frameIndex-s.frameIndex<=1;
 }
 }
@@ -150,10 +150,10 @@ void WorldInteractionRuntime::connect() noexcept {
         if(!nativeReady())return;
         auto module=GetModuleHandleA("ROCK.dll");const auto query=module?reinterpret_cast<api::QueryInterfaceV1>(GetProcAddress(module,api::kQueryExportName)):nullptr;
         auto status=client_.connect(query,"ROCK_Interactive_objects_World");if(status!=api::Status::Ok)return;
-        const api::core::ApiV1* core{};
-        if((status=client_.acquire(5,core))!=api::Status::Ok||(status=client_.acquire(1,hands_))!=api::Status::Ok||(status=client_.acquire(3,input_))!=api::Status::Ok||
-            (status=client_.acquire(1,grab_))!=api::Status::Ok||(status=client_.acquire(3,animation_))!=api::Status::Ok||(status=client_.acquire(1,references_))!=api::Status::Ok||
-            (status=client_.acquire(3,touch_))!=api::Status::Ok||(status=client_.acquire(1,collision_))!=api::Status::Ok||(status=core->registerAnimationPhaseCallbackV1(client_.owner(),callback,this,&callbackToken_))!=api::Status::Ok){
+        const api::core::Api* core{};
+        if((status=client_.acquire(1,core))!=api::Status::Ok||(status=client_.acquire(1,hands_))!=api::Status::Ok||(status=client_.acquire(3,input_))!=api::Status::Ok||
+            (status=client_.acquire(1,grab_))!=api::Status::Ok||(status=client_.acquire(7,animation_))!=api::Status::Ok||
+            (status=client_.acquire(3,touch_))!=api::Status::Ok||(status=client_.acquire(1,collision_))!=api::Status::Ok||(status=animation_->registerAnimationPhaseCallback(client_.owner(),callback,this,&callbackToken_))!=api::Status::Ok){
             logger::error("World interaction bind rejected status={}",static_cast<unsigned>(status));(void)client_.close();return;}
         logger::info("World interactions ready: {} authored profiles; physical presses and source-driven handles",world::authored::profiles.size());
     }catch(const std::exception& e){logger::error("World interaction bind: {}",e.what());}catch(...){logger::error("World interaction bind failed");}
@@ -163,8 +163,8 @@ void WorldInteractionRuntime::invalidate() noexcept {epoch_.fetch_add(1);vault_d
 void WorldInteractionRuntime::nativeActivation(std::uint32_t ref) noexcept {if(!ownActivation)externalRef_.store(ref);}
 void WorldInteractionRuntime::clearHand(int h) noexcept {
     auto& c=control_[h];if(c.authored)(void)touch_->clearAuthoredHand(client_.owner(),side[h]);
-    if(c.visual)(void)animation_->clearHandVisualAuthorityV1(client_.owner(),side[h]);
-    if(c.input)(void)input_->clearHandInputSuppressionV1(client_.owner(),side[h]);
+    if(c.visual)(void)animation_->clearHandVisualAuthority(client_.owner(),side[h]);
+    if(c.input)(void)input_->clearHandInputSuppression(client_.owner(),side[h]);
     c.authored=c.visual=c.input=false;c.hoverRef=0;
 }
 void WorldInteractionRuntime::clear(const char* reason) noexcept {
@@ -199,21 +199,21 @@ void WorldInteractionRuntime::scan() {
     if(scanCursor_>=count){scanCursor_=0;scanDelay_=2;}
 }
 bool WorldInteractionRuntime::publish(int h,const Target& t,Vec3 point,std::uint32_t flags,const Context& c) {
-    api::touch::v1_1::AuthoredHand r{};r.hand=side[h];r.flags=flags;r.referenceFormId=t.ref;r.contactWorldGame={float(point.x),float(point.y),float(point.z)};r.leaseFrames=2;
-    if(touch_->v1.getSample(client_.owner(),&r.sample)!=api::Status::Ok||touch_->setAuthoredHand(client_.owner(),&r)!=api::Status::Ok)return false;
+    api::touch::AuthoredHand r{};r.hand=side[h];r.flags=flags;r.referenceFormId=t.ref;r.contactWorldGame={float(point.x),float(point.y),float(point.z)};r.leaseFrames=2;
+    if(touch_->getSample(client_.owner(),&r.sample)!=api::Status::Ok||touch_->setAuthoredHand(client_.owner(),&r)!=api::Status::Ok)return false;
     control_[h].authored=true;
-    if(!(flags&4)&&control_[h].input){(void)input_->clearHandInputSuppressionV1(client_.owner(),side[h]);control_[h].input=false;}
-    if(flags&4){api::input::HandInputSuppressionRequestV1 input{};input.hand=side[h];input.flags=static_cast<std::uint32_t>(api::input::HandInputSuppressionFlagV1::SuppressOpenVrGameInput)|static_cast<std::uint32_t>(api::input::HandInputSuppressionFlagV1::SuppressHeldWeaponTriggerEquip);
+    if(!(flags&4)&&control_[h].input){(void)input_->clearHandInputSuppression(client_.owner(),side[h]);control_[h].input=false;}
+    if(flags&4){api::input::HandInputSuppressionRequest input{};input.hand=side[h];input.flags=static_cast<std::uint32_t>(api::input::HandInputSuppressionFlag::SuppressOpenVrGameInput)|static_cast<std::uint32_t>(api::input::HandInputSuppressionFlag::SuppressHeldWeaponTriggerEquip);
         input.leaseFrames=2;input.worldGeneration=c.worldGeneration;input.skeletonGeneration=c.skeletonGeneration;input.providerGeneration=c.providerGeneration;
-        if(input_->setHandInputSuppressionV1(client_.owner(),&input)!=api::Status::Ok)return false;control_[h].input=true;}
+        if(input_->setHandInputSuppression(client_.owner(),&input)!=api::Status::Ok)return false;control_[h].input=true;}
     return true;
 }
 void WorldInteractionRuntime::present(int h,const Target& t,const Scene& s,const Context& c) {
-    api::animation::HandVisualAuthorityRequestV1 r{};r.hand=side[h];r.flags=3;r.priority=450;r.fingerLocalTransformMask=0x7fff;
+    api::animation::HandVisualAuthorityRequest r{};r.hand=side[h];r.flags=3;r.priority=450;r.fingerLocalTransformMask=0x7fff;
     r.worldTransform=encode(world::hand(world::atSite(*t.profile,control_[h].site),t.progress,h!=0,control_[h].raw.scale,s.frame));
     for(int i=0;i<15;++i){auto f=t.profile->fingers[i];if(h){f.position.z=-f.position.z;f.rotation.x=-f.rotation.x;f.rotation.y=-f.rotation.y;}r.fingerLocalTransforms[i]=encode(f);}
     r.leaseFrames=2;r.worldGeneration=c.worldGeneration;r.skeletonGeneration=c.skeletonGeneration;r.providerGeneration=c.providerGeneration;
-    const auto status=animation_->setHandVisualAuthorityV1(client_.owner(),&r);if(status==api::Status::Ok)control_[h].visual=true;
+    const auto status=animation_->setHandVisualAuthority(client_.owner(),&r);if(status==api::Status::Ok)control_[h].visual=true;
     else{logger::warn("World grip pose rejected status={}",static_cast<unsigned>(status));clearHand(h);heldHand_=heldTarget_=-1;}
 }
 void WorldInteractionRuntime::primeCover(std::size_t slot) {
@@ -255,11 +255,11 @@ void ROCK_CALL WorldInteractionRuntime::callback(const Context* c,void* self) no
     if(!c||!self)return;try{static_cast<WorldInteractionRuntime*>(self)->phase(*c);}catch(const std::exception& e){logger::error("World interaction frame: {}",e.what());static_cast<WorldInteractionRuntime*>(self)->clear("exception");}catch(...){static_cast<WorldInteractionRuntime*>(self)->clear("exception");}
 }
 void WorldInteractionRuntime::phase(const Context& c) {
-    if(c.phase!=api::core::AnimationPhaseV1::BeforeRock&&c.phase!=api::core::AnimationPhaseV1::AfterRock)return;
+    if(c.phase!=api::animation::AnimationPhase::BeforeRock&&c.phase!=api::animation::AnimationPhase::AfterRock)return;
     // One snapshot per 600 owner frames, including early rejections. Do not reset
     // this counter in clear(): a rejected frame must not turn into a log flood.
-    const bool diagnose=c.phase==api::core::AnimationPhaseV1::BeforeRock&&diagnosticCountdown_==0;
-    if(c.phase==api::core::AnimationPhaseV1::BeforeRock)diagnosticCountdown_=diagnose?600:diagnosticCountdown_-1;
+    const bool diagnose=c.phase==api::animation::AnimationPhase::BeforeRock&&diagnosticCountdown_==0;
+    if(c.phase==api::animation::AnimationPhase::BeforeRock)diagnosticCountdown_=diagnose?600:diagnosticCountdown_-1;
     const auto report=[&](const char* stage,api::Status status=api::Status::Ok,std::uint32_t armorFlags=0){
         if(diagnose)logger::info("World admission stage={} status={} context={:X} armor={:X} ready={} frame={} generations={}/{}/{} cell={:08X} cursor={} tracked={}",
             stage,static_cast<unsigned>(status),c.flags,armorFlags,ready_.load(),c.frameIndex,c.worldGeneration,c.skeletonGeneration,c.providerGeneration,
@@ -268,12 +268,12 @@ void WorldInteractionRuntime::phase(const Context& c) {
     if(!ready_.load()||!callbackToken_){report("data-not-ready");return;}
     const std::array<std::uint32_t,3> generations{c.worldGeneration,c.skeletonGeneration,c.providerGeneration};
     if(seenEpoch_!=epoch_.load()||generations!=generations_){clear("lifecycle changed");generations_=generations;}
-    if((c.flags&requireFlags)!=requireFlags||(c.flags&(static_cast<std::uint32_t>(api::core::AnimationPhaseContextFlagV1::MenuBlocking)|static_cast<std::uint32_t>(api::core::AnimationPhaseContextFlagV1::ConfigBlocking)))){report("context-blocked");clear("menu/provider blocked");return;}
-    api::references::ReferenceQueryV1 query{};query.referenceFormId=0x14;query.worldGeneration=c.worldGeneration;query.skeletonGeneration=c.skeletonGeneration;query.providerGeneration=c.providerGeneration;
-    api::references::PowerArmorTargetV1 armor{};
-    const auto armorStatus=references_->queryPowerArmorTargetV1(client_.owner(),&query,&armor);
-    if(armorStatus!=api::Status::Ok||!(armor.flags&static_cast<std::uint32_t>(api::references::TargetDetailFlagV1::PowerArmorClassification))||(armor.flags&static_cast<std::uint32_t>(api::references::TargetDetailFlagV1::PowerArmorActor))){report("player-classification",armorStatus,armor.flags);clear("normal hands required");return;}
-    if(c.phase==api::core::AnimationPhaseV1::AfterRock){
+    if((c.flags&requireFlags)!=requireFlags||(c.flags&(static_cast<std::uint32_t>(api::animation::AnimationPhaseContextFlag::MenuBlocking)|static_cast<std::uint32_t>(api::animation::AnimationPhaseContextFlag::ConfigBlocking)))){report("context-blocked");clear("menu/provider blocked");return;}
+    api::grab::ReferenceQuery query{};query.referenceFormId=0x14;query.worldGeneration=c.worldGeneration;query.skeletonGeneration=c.skeletonGeneration;query.providerGeneration=c.providerGeneration;
+    api::grab::PowerArmorTarget armor{};
+    const auto armorStatus=grab_->queryPowerArmorTarget(client_.owner(),&query,&armor);
+    if(armorStatus!=api::Status::Ok||!(armor.flags&static_cast<std::uint32_t>(api::grab::TargetDetailFlag::PowerArmorClassification))||(armor.flags&static_cast<std::uint32_t>(api::grab::TargetDetailFlag::PowerArmorActor))){report("player-classification",armorStatus,armor.flags);clear("normal hands required");return;}
+    if(c.phase==api::animation::AnimationPhase::AfterRock){
         for(std::size_t i=0;i<targets_.size();++i){auto& t=targets_[i];if(!t.ref||!t.manual)continue;Scene s{&t};s.prepareWrite=true;const auto resolved=native_runtime::guardedInvoke(resolve,&s);
             if(!resolved.completed||!s.valid||reinterpret_cast<std::uintptr_t>(s.root)!=t.root){
                 if(c.frameIndex>=failureFrame_){logger::warn("World source binding rejected ref={:08X} stage={} fault={:08X} rootChanged={}",t.ref,s.stage,resolved.exceptionCode,reinterpret_cast<std::uintptr_t>(s.root)!=t.root);failureFrame_=c.frameIndex+180;}
@@ -289,22 +289,22 @@ void WorldInteractionRuntime::phase(const Context& c) {
     const auto external=externalRef_.exchange(0);for(std::size_t i=0;i<targets_.size();++i){auto& t=targets_[i];if(t.ref&&t.ref==external){t.manual=false;t.pushSettleDirection=0;t.pending=false;t.initialized=false;t.completed=false;t.buttonProgress=0;t.graphStarted=t.graphReady=false;graphReplies_[i].store(0);if(heldTarget_==static_cast<int>(i)){clearHand(heldHand_);heldHand_=heldTarget_=-1;}}}
     const auto rejected=rejectedRef_.exchange(0);for(std::size_t i=0;i<targets_.size();++i){auto& t=targets_[i];if(t.ref&&t.ref==rejected){t.manual=false;t.pushSettleDirection=0;t.pending=false;t.initialized=false;t.completed=false;t.buttonProgress=0;t.graphStarted=t.graphReady=false;graphReplies_[i].store(0);if(heldTarget_==static_cast<int>(i)){clearHand(heldHand_);heldHand_=heldTarget_=-1;}}}
     std::array<bool,2> valid{},pressed{},free{};std::array<std::array<Vec3,6>,2> points{};std::array<Vec3,2> palmDelta{};
-    for(int h=0;h<2;++h){auto& ctl=control_[h];ctl.hoverCooldown=(std::max)(0.,ctl.hoverCooldown-std::clamp(double(c.deltaSeconds),0.,.1));api::hands::HandFrameV1 raw{};api::input::RawWandButtonStateV1 button{};api::grab::HandInteractionStateV1 state{};
-        valid[h]=hands_->getHandFrameV1(client_.owner(),side[h],&raw)==api::Status::Ok&&(raw.flags&1)&&current(raw,c)&&input_->getRawWandButtonStateV1(client_.owner(),side[h],2,&button)==api::Status::Ok&&button.available&&button.sampleAgeMilliseconds<=100;
+    for(int h=0;h<2;++h){auto& ctl=control_[h];ctl.hoverCooldown=(std::max)(0.,ctl.hoverCooldown-std::clamp(double(c.deltaSeconds),0.,.1));api::hands::HandFrame raw{};api::input::RawWandButtonState button{};api::grab::HandInteractionState state{};
+        valid[h]=hands_->getHandFrame(client_.owner(),side[h],&raw)==api::Status::Ok&&(raw.flags&1)&&current(raw.sample,c)&&input_->getRawWandButtonState(client_.owner(),side[h],2,&button)==api::Status::Ok&&button.available&&button.sampleAgeMilliseconds<=100;
         auto frame=valid[h]?read(raw.transform):std::nullopt;valid[h]=frame.has_value();pressed[h]=valid[h]&&button.held&&!ctl.down;ctl.down=valid[h]?bool(button.held):true;
-        free[h]=grab_->getHandInteractionStateV1(client_.owner(),side[h],&state)==api::Status::Ok&&current(state,c)&&(state.flags&1)&&
-            (state.phase==api::grab::HandInteractionPhaseV1::Idle||state.phase==api::grab::HandInteractionPhaseV1::Touching)&&!(state.flags&(static_cast<unsigned>(api::grab::HandInteractionFlagV1::RockGripActive)|static_cast<unsigned>(api::grab::HandInteractionFlagV1::TouchGrab)|static_cast<unsigned>(api::grab::HandInteractionFlagV1::NativeWeaponCarry)));
+        free[h]=grab_->getHandInteractionState(client_.owner(),side[h],&state)==api::Status::Ok&&current(state,c)&&(state.flags&1)&&
+            (state.phase==api::grab::HandInteractionPhase::Idle||state.phase==api::grab::HandInteractionPhase::Touching)&&!(state.flags&(static_cast<unsigned>(api::grab::HandInteractionFlag::RockGripActive)|static_cast<unsigned>(api::grab::HandInteractionFlag::TouchGrab)|static_cast<unsigned>(api::grab::HandInteractionFlag::NativeWeaponCarry)));
         // Contact publications can identify a loaded persistent/exterior object
         // across a cell boundary without scanning the global reference table.
         if(diagnose)logger::info("World hand={} valid={} free={} rawFlags={:X} rawFrame={} rawGenerations={}/{}/{} buttonAvailable={} buttonAgeMs={} grabPhase={} grabFlags={:X} grabFrame={} target={:08X}",
-            h,valid[h],free[h],raw.flags,raw.frameIndex,raw.worldGeneration,raw.skeletonGeneration,raw.providerGeneration,button.available,button.sampleAgeMilliseconds,static_cast<unsigned>(state.phase),state.flags,state.frameIndex,state.targetFormId);
+            h,valid[h],free[h],raw.flags,raw.sample.frameIndex,raw.sample.worldGeneration,raw.sample.skeletonGeneration,raw.sample.providerGeneration,button.available,button.sampleAgeMilliseconds,static_cast<unsigned>(state.phase),state.flags,state.frameIndex,state.targetFormId);
         if(valid[h]&&free[h])considerReference(state.targetFormId);
         if(!valid[h]||!free[h]){ctl.palmValid=false;clearHand(h);if(heldHand_==h){heldHand_=heldTarget_=-1;}continue;}
         ctl.raw=*frame;cryo::Grip grip;std::copy(world::authored::profiles[0].fingers.begin(),world::authored::profiles[0].fingers.end(),grip.fingers.begin());if(h)grip=cryo::mirrorGrip(grip);
         points[h][0]=cryo::point(*frame,cryo::palmPoint(grip));for(int i=1;i<6;++i)points[h][i]=points[h][0];
         if(ctl.palmValid)palmDelta[h]=points[h][0]-ctl.previousPalm;
         ctl.previousPalm=points[h][0];ctl.palmValid=true;
-        api::hands::PresentedHandPoseV1 pose{};if(hands_->getPresentedHandPoseV1(client_.owner(),side[h],&pose)==api::Status::Ok&&current(pose,c)&&pose.fingerLocalTransformMask==0x7fff){
+        api::hands::PresentedHandPose pose{};if(hands_->getPresentedHandPose(client_.owner(),side[h],&pose)==api::Status::Ok&&current(pose,c)&&pose.fingerLocalTransformMask==0x7fff){
             for(int f=0;f<5;++f){Frame tip=*frame;bool ok=true;for(int j=0;j<3;++j){auto local=read(pose.fingerLocalTransforms[f*3+j]);if(!local){ok=false;break;}tip=cryo::compose(tip,*local);}if(ok)points[h][f+1]=cryo::point(tip,{2,0,0});}
         }
     }
@@ -313,8 +313,8 @@ void WorldInteractionRuntime::phase(const Context& c) {
         const auto resolved=native_runtime::guardedInvoke(resolve,&s);if(!resolved.completed||!s.valid){
             if(c.frameIndex>=failureFrame_){logger::warn("World target unavailable profile={} ref={:08X} stage={} fault={:08X}",t.profile->id,t.ref,s.stage,resolved.exceptionCode);failureFrame_=c.frameIndex+90;}
             t={};continue;}
-        query.referenceFormId=t.ref;api::references::ReferenceInteractionV1 info{};
-        const auto referenceStatus=references_->queryReferenceInteractionV1(client_.owner(),&query,&info);
+        query.referenceFormId=t.ref;api::grab::ReferenceInteraction info{};
+        const auto referenceStatus=grab_->queryReferenceInteraction(client_.owner(),&query,&info);
         const bool reusable=t.profile->kind==world::Kind::CoveredButton&&vault_console::repeatReady(t.ref);
         if(referenceStatus!=api::Status::Ok||(info.activationBlocked&&!reusable)||info.furnitureInUse){
             if(diagnose)logger::info("World target admission rejected ref={:08X} status={} flags={:X} blocked={} inUse={}",t.ref,static_cast<unsigned>(referenceStatus),info.flags,info.activationBlocked,info.furnitureInUse);
@@ -377,17 +377,17 @@ void WorldInteractionRuntime::phase(const Context& c) {
     // Only actual, current Havok contacts drive an ungrabbed panel. The hand
     // remains a physical collider: no visual authority or collision suppression.
     std::array<double,32> pushDelta{};std::array<unsigned,32> pushHands{};
-    api::SampleV1 collisionSample{};
+    api::Sample collisionSample{};
     if(collision_->getSample(client_.owner(),&collisionSample)==api::Status::Ok&&current(collisionSample,c)){
         for(int h=0;h<2;++h)if(valid[h]&&free[h]&&h!=heldHand_&&mechanism::length(palmDelta[h])<=12){
-            std::array<api::collision::SemanticHandContactV1,api::collision::kMaxSemanticContacts> contacts{};std::uint32_t count{};
-            if(collision_->copySemanticHandContactsV1(client_.owner(),side[h],0,contacts.data(),static_cast<std::uint32_t>(contacts.size()),&count)!=api::Status::Ok)continue;
+            std::array<api::collision::SemanticHandContact,api::collision::kMaxSemanticContacts> contacts{};std::uint32_t count{};
+            if(collision_->copySemanticHandContacts(client_.owner(),side[h],0,contacts.data(),static_cast<std::uint32_t>(contacts.size()),&count)!=api::Status::Ok)continue;
             std::array<double,32> best{};
             for(std::uint32_t k=0;k<(std::min)(count,static_cast<std::uint32_t>(contacts.size()));++k){const auto& contact=contacts[k];
-                if(contact.contactState==api::collision::SemanticContactStateV1::End||contact.framesSinceContact||
+                if(contact.contactState==api::collision::SemanticContactState::End||contact.framesSinceContact||
                     contact.frameIndex>c.frameIndex||c.frameIndex-contact.frameIndex>1||
-                    (contact.flags&3)!=3||!(contact.flags&static_cast<unsigned>(api::collision::SemanticHandContactFlagV1::CollisionAvailable))||
-                    (contact.flags&static_cast<unsigned>(api::collision::SemanticHandContactFlagV1::TransitionSuppressed)))continue;
+                    (contact.flags&3)!=3||!(contact.flags&static_cast<unsigned>(api::collision::SemanticHandContactFlag::CollisionAvailable))||
+                    (contact.flags&static_cast<unsigned>(api::collision::SemanticHandContactFlag::TransitionSuppressed)))continue;
                 for(std::size_t i=0;i<targets_.size();++i){auto& t=targets_[i];
                     if(!admitted[i]||t.profile->kind!=world::Kind::Grab||t.pending||heldTarget_==int(i)||
                         !world::pushAllowed(*t.profile,t.progress)||(!t.manual&&t.nativeState!=0&&t.nativeState!=1&&t.nativeState!=3)||
@@ -427,7 +427,7 @@ void WorldInteractionRuntime::phase(const Context& c) {
     std::array<bool,32> pressedTargets{};
     for(int h=0;h<2;++h){if(h==heldHand_)continue;const int i=closest[h];if(i<0||!valid[h]||!free[h]){clearHand(h);control_[h].pressRef=0;control_[h].press.reset();continue;}
         auto& t=targets_[i];auto& s=scenes[i];if(t.completed){clearHand(h);continue;}const bool covered=t.profile->kind==world::Kind::CoveredButton;const auto p=closestButton[h]?world::buttonProfile(*t.profile):world::atSite(*t.profile,closestSite[h]);const auto worldContact=cryo::point(s.frame,world::contact(p,t.progress));
-        api::input::HandInputSuppressionStateV1 suppression{};if(input_->getHandInputSuppressionStateV1(client_.owner(),side[h],&suppression)!=api::Status::Ok||(suppression.effectiveFlags&~suppression.callerFlags)){clearHand(h);continue;}
+        api::input::HandInputSuppressionState suppression{};if(input_->getHandInputSuppressionState(client_.owner(),side[h],&suppression)!=api::Status::Ok||(suppression.effectiveFlags&~suppression.callerFlags)){clearHand(h);continue;}
         if(p.kind==world::Kind::Press){
             if(covered&&(!t.graphReady||!world::buttonAccessible(*t.profile,t.progress))){clearHand(h);control_[h].press.reset();control_[h].pressRef=0;continue;}
             control_[h].hoverRef=0;

@@ -87,9 +87,9 @@ namespace rock_interactive_objects
             MotionAudioRuntime motionAudio{};
             std::uint64_t lastProviderSequence{ 0 };
             std::uint64_t lastSemanticUpdateFrame{ 0 };
-            rock::api::touch::TouchGrabPhaseV1
+            rock::api::touch::TouchGrabPhase
                 lastProviderPhase{
-                    rock::api::touch::TouchGrabPhaseV1::Inactive
+                    rock::api::touch::TouchGrabPhase::Inactive
                 };
             bool nativeTakeoverRequested{ false };
             bool nativeTakeoverActive{ false };

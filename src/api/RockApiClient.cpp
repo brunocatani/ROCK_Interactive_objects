@@ -35,14 +35,14 @@ namespace rock_interactive_objects
         _ownerToken=0;_frameCallbackToken=0;_core=nullptr;_touch=nullptr;_collision=nullptr;_callback=nullptr;_callbackData=nullptr;
     }
     bool RockApiClient::ready() const noexcept {return _ownerToken && _core && _touch && _collision;}
-    void ROCK_CALL RockApiClient::receiveFrame(const rock::api::core::SnapshotV1* core,void* context) {
+    void ROCK_CALL RockApiClient::receiveFrame(const rock::api::core::Snapshot* core,void* context) {
         auto* self=static_cast<RockApiClient*>(context);
         if(!self || !core || !self->_callback)return;
-        RockFrame frame{};static_cast<rock::api::core::SnapshotV1&>(frame)=*core;
-        rock::api::collision::EnvironmentV1 environment{};
+        RockFrame frame{};static_cast<rock::api::core::Snapshot&>(frame)=*core;
+        rock::api::collision::Environment environment{};
         if(self->_collision->getEnvironment(self->_ownerToken,&environment)==rock::api::Status::Ok &&
-           environment.sample.frameIndex==core->frameIndex && environment.sample.worldGeneration==core->worldGeneration &&
-           environment.sample.skeletonGeneration==core->skeletonGeneration && environment.sample.providerGeneration==core->providerGeneration) {
+           environment.sample.frameIndex==core->sample.frameIndex && environment.sample.worldGeneration==core->sample.worldGeneration &&
+           environment.sample.skeletonGeneration==core->sample.skeletonGeneration && environment.sample.providerGeneration==core->sample.providerGeneration) {
             frame.collisionGeneration=environment.sample.collisionGeneration;
             if(hasLifecycleFlag(core->lifecycleFlags,rock::api::core::LifecycleFlag::WorldAvailable)) {
                 auto* player=RE::PlayerCharacter::GetSingleton();
@@ -70,7 +70,7 @@ namespace rock_interactive_objects
             return true;
         }
         _callback=callback; _callbackData=userData;
-        return _core->registerFrameCallbackForOwnerV1(
+        return _core->registerFrameCallback(
                    _ownerToken,
                    receiveFrame,
                    this,
@@ -82,14 +82,14 @@ namespace rock_interactive_objects
     RockApiClient::publishTouchTargets(
         const std::uint64_t scopeToken,
         const std::span<const
-            rock::api::touch::TouchGrabTargetV1>
+            rock::api::touch::TouchGrabTarget>
             targets) const noexcept
     {
         if (!ready()) {
             return rock::api::Status::
                 NotReady;
         }
-        return _touch->setTouchGrabTargetsForScopeV1(
+        return _touch->setTouchGrabTargetsForScope(
             _ownerToken,
             scopeToken,
             targets.data(),
@@ -104,7 +104,7 @@ namespace rock_interactive_objects
             return rock::api::Status::
                 NotReady;
         }
-        return _touch->clearTouchGrabTargetsForScopeV1(
+        return _touch->clearTouchGrabTargetsForScope(
             _ownerToken,
             scopeToken);
     }
@@ -113,7 +113,7 @@ namespace rock_interactive_objects
     RockApiClient::copyTouchStates(
         const std::uint64_t scopeToken,
         const std::span<
-            rock::api::touch::TouchGrabStateV1>
+            rock::api::touch::TouchGrabState>
             states,
         std::uint32_t& outCount) const noexcept
     {
@@ -123,7 +123,7 @@ namespace rock_interactive_objects
                 NotReady;
         }
         for(auto& state:states)state={};
-        return _touch->copyTouchGrabStatesForScopeV1(
+        return _touch->copyTouchGrabStatesForScope(
             _ownerToken,
             scopeToken,
             states.data(),
@@ -141,7 +141,7 @@ namespace rock_interactive_objects
             return rock::api::Status::
                 NotReady;
         }
-        return _touch->requestTouchGrabYieldV1(
+        return _touch->requestTouchGrabYield(
             _ownerToken,
             scopeToken,
             targetId,

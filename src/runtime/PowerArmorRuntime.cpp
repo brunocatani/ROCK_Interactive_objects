@@ -16,10 +16,10 @@ using cryo::Frame;using cryo::Vec3;
 using authored_scene::read;using authored_scene::encode;using authored_scene::assign;
 constexpr api::Hand side[]{api::Hand::Right,api::Hand::Left};
 constexpr std::uint32_t recordType=0x504F4150; // PAOP
-constexpr auto required=static_cast<std::uint32_t>(api::core::AnimationPhaseContextFlagV1::RockEnabled)|
-    static_cast<std::uint32_t>(api::core::AnimationPhaseContextFlagV1::ProviderReady)|
-    static_cast<std::uint32_t>(api::core::AnimationPhaseContextFlagV1::SkeletonReady)|
-    static_cast<std::uint32_t>(api::core::AnimationPhaseContextFlagV1::VisualWritesAllowed);
+constexpr auto required=static_cast<std::uint32_t>(api::animation::AnimationPhaseContextFlag::RockEnabled)|
+    static_cast<std::uint32_t>(api::animation::AnimationPhaseContextFlag::ProviderReady)|
+    static_cast<std::uint32_t>(api::animation::AnimationPhaseContextFlag::SkeletonReady)|
+    static_cast<std::uint32_t>(api::animation::AnimationPhaseContextFlag::VisualWritesAllowed);
 const pa::Profile& profile=pa::authored::profile;
 const pa::Bone& wheelBone() noexcept {
     // Validated by the build-time profile compiler.
@@ -35,7 +35,7 @@ bool source(RE::TESObjectREFR* ref) {
     for(std::size_t i=0;i<path.size();++i){char a=path[i];if(a=='\\')a='/';if(a>='A'&&a<='Z')a+=32;if(a!=expected[i])return false;}
     return true;
 }
-template<class T> bool current(const T& s,const api::core::AnimationPhaseContextV1& c) noexcept {
+template<class T> bool current(const T& s,const api::animation::AnimationPhaseContext& c) noexcept {
     return s.worldGeneration==c.worldGeneration&&s.skeletonGeneration==c.skeletonGeneration&&s.providerGeneration==c.providerGeneration&&s.frameIndex<=c.frameIndex&&c.frameIndex-s.frameIndex<=1;
 }
 }
@@ -144,12 +144,12 @@ void PowerArmorRuntime::connect() noexcept {
         if(!authored_scene::ready()||!PowerArmorCollision::available())return;
         const auto module=GetModuleHandleA("ROCK.dll");const auto query=module?reinterpret_cast<api::QueryInterfaceV1>(GetProcAddress(module,api::kQueryExportName)):nullptr;
         auto status=client_.connect(query,"ROCK_Interactive_objects_PowerArmor");if(status!=api::Status::Ok)return;
-        const api::core::ApiV1* core{};
-        if((status=client_.acquire(5,core))!=api::Status::Ok||(status=client_.acquire(1,hands_))!=api::Status::Ok||
+        const api::core::Api* core{};
+        if((status=client_.acquire(1,core))!=api::Status::Ok||(status=client_.acquire(1,hands_))!=api::Status::Ok||
             (status=client_.acquire(3,input_))!=api::Status::Ok||(status=client_.acquire(1,grab_))!=api::Status::Ok||
-            (status=client_.acquire(3,animation_))!=api::Status::Ok||(status=client_.acquire(1,references_))!=api::Status::Ok||
+            (status=client_.acquire(7,animation_))!=api::Status::Ok||
             (status=client_.acquire(3,touch_))!=api::Status::Ok||(status=client_.acquire(1,collisionApi_))!=api::Status::Ok||
-            (status=core->registerAnimationPhaseCallbackV1(client_.owner(),callback,this,&callbackToken_))!=api::Status::Ok){
+            (status=animation_->registerAnimationPhaseCallback(client_.owner(),callback,this,&callbackToken_))!=api::Status::Ok){
             logger::error("Power armor interaction bind rejected status={}",static_cast<unsigned>(status));(void)client_.close();return;}
         logger::info("Power armor wheel ready: one/two hands; {} source bones; wheel opening and right forearm closing, no activation/equip",profile.bones.size());
     }catch(const std::exception& e){logger::error("Power armor bind: {}",e.what());}catch(...){logger::error("Power armor bind failed");}
@@ -166,8 +166,8 @@ void PowerArmorRuntime::revert() noexcept {for(auto& v:opened_)v.store(0);invali
 void PowerArmorRuntime::clearHand(int h) noexcept {
     auto& hand=control_[h];if(hand.target>=0)targets_[hand.target].wheel.release(h);
     if(hand.authored)(void)touch_->clearAuthoredHand(client_.owner(),side[h]);
-    if(hand.visual)(void)animation_->clearHandVisualAuthorityV1(client_.owner(),side[h]);
-    if(hand.suppressed)(void)input_->clearHandInputSuppressionV1(client_.owner(),side[h]);
+    if(hand.visual)(void)animation_->clearHandVisualAuthority(client_.owner(),side[h]);
+    if(hand.suppressed)(void)input_->clearHandInputSuppression(client_.owner(),side[h]);
     hand.target=-1;hand.authored=hand.visual=hand.suppressed=false;
 }
 void PowerArmorRuntime::clear(bool restorePartial) noexcept {
@@ -198,39 +198,39 @@ void PowerArmorRuntime::scan() {
     if(scanCursor_>=size){scanCursor_=0;scanDelay_=2;}
 }
 bool PowerArmorRuntime::allowed(Target& target,const Context& c) {
-    api::references::ReferenceQueryV1 q{};q.referenceFormId=target.ref;q.worldGeneration=c.worldGeneration;q.skeletonGeneration=c.skeletonGeneration;q.providerGeneration=c.providerGeneration;
-    api::references::ReferenceInteractionV1 state{};
-    if(references_->queryReferenceInteractionV1(client_.owner(),&q,&state)!=api::Status::Ok)return false;
-    const auto flags=static_cast<unsigned>(api::references::TargetDetailFlagV1::FurnitureUse)|static_cast<unsigned>(api::references::TargetDetailFlagV1::ActivationBlocked);
+    api::grab::ReferenceQuery q{};q.referenceFormId=target.ref;q.worldGeneration=c.worldGeneration;q.skeletonGeneration=c.skeletonGeneration;q.providerGeneration=c.providerGeneration;
+    api::grab::ReferenceInteraction state{};
+    if(grab_->queryReferenceInteraction(client_.owner(),&q,&state)!=api::Status::Ok)return false;
+    const auto flags=static_cast<unsigned>(api::grab::TargetDetailFlag::FurnitureUse)|static_cast<unsigned>(api::grab::TargetDetailFlag::ActivationBlocked);
     if(state.referenceFormId!=target.ref||(state.flags&flags)!=flags||state.activationBlocked||state.furnitureInUse||state.furnitureInUseIncludingReservations)return false;
     // The full PA descriptor walks both armor-hand bones. Classification is a
     // base-form property; source() checks the current model each callback.
     // Occupancy/reservations remain fresh, without those unused bone searches.
     if(!target.classifiedBase||target.classifiedBase!=state.baseFormId){
-        api::references::PowerArmorTargetV1 result{};
-        if(references_->queryPowerArmorTargetV1(client_.owner(),&q,&result)!=api::Status::Ok||
-            !(result.flags&static_cast<unsigned>(api::references::TargetDetailFlagV1::PowerArmorFrame))||result.frameReference.referenceFormId!=target.ref)return false;
+        api::grab::PowerArmorTarget result{};
+        if(grab_->queryPowerArmorTarget(client_.owner(),&q,&result)!=api::Status::Ok||
+            !(result.flags&static_cast<unsigned>(api::grab::TargetDetailFlag::PowerArmorFrame))||result.frameReference.referenceFormId!=target.ref)return false;
         target.classifiedBase=state.baseFormId;
     }
     return true;
 }
 bool PowerArmorRuntime::publish(int h,const Target& t,Vec3 point,bool attached,const Context& c,bool reserve) {
-    auto& hand=control_[h];api::touch::v1_1::AuthoredHand request{};request.hand=side[h];request.referenceFormId=t.ref;
+    auto& hand=control_[h];api::touch::AuthoredHand request{};request.hand=side[h];request.referenceFormId=t.ref;
     request.contactWorldGame={float(point.x),float(point.y),float(point.z)};request.flags=attached?6:(reserve?3:1);request.leaseFrames=2;
-    if(touch_->v1.getSample(client_.owner(),&request.sample)!=api::Status::Ok||touch_->setAuthoredHand(client_.owner(),&request)!=api::Status::Ok)return false;
+    if(touch_->getSample(client_.owner(),&request.sample)!=api::Status::Ok||touch_->setAuthoredHand(client_.owner(),&request)!=api::Status::Ok)return false;
     hand.authored=true;
-    if(attached){api::input::HandInputSuppressionRequestV1 input{};input.hand=side[h];input.leaseFrames=2;
-        input.flags=static_cast<unsigned>(api::input::HandInputSuppressionFlagV1::SuppressOpenVrGameInput)|static_cast<unsigned>(api::input::HandInputSuppressionFlagV1::SuppressHeldWeaponTriggerEquip);
+    if(attached){api::input::HandInputSuppressionRequest input{};input.hand=side[h];input.leaseFrames=2;
+        input.flags=static_cast<unsigned>(api::input::HandInputSuppressionFlag::SuppressOpenVrGameInput)|static_cast<unsigned>(api::input::HandInputSuppressionFlag::SuppressHeldWeaponTriggerEquip);
         input.worldGeneration=c.worldGeneration;input.skeletonGeneration=c.skeletonGeneration;input.providerGeneration=c.providerGeneration;
-        if(input_->setHandInputSuppressionV1(client_.owner(),&input)!=api::Status::Ok)return false;hand.suppressed=true;}
+        if(input_->setHandInputSuppression(client_.owner(),&input)!=api::Status::Ok)return false;hand.suppressed=true;}
     return true;
 }
 bool PowerArmorRuntime::present(int h,const Scene& s,const Context& c) {
-    auto& hand=control_[h];api::animation::HandVisualAuthorityRequestV1 r{};r.hand=side[h];r.flags=3;r.priority=450;r.fingerLocalTransformMask=0x7fff;
+    auto& hand=control_[h];api::animation::HandVisualAuthorityRequest r{};r.hand=side[h];r.flags=3;r.priority=450;r.fingerLocalTransformMask=0x7fff;
     r.worldTransform=encode(pa::hand(profile,s.liveWheel,hand.contact,h!=0,hand.raw.scale));
     const auto grip=pa::grip(profile,h!=0);for(int i=0;i<15;++i)r.fingerLocalTransforms[i]=encode(grip.fingers[i]);
     r.leaseFrames=2;r.worldGeneration=c.worldGeneration;r.skeletonGeneration=c.skeletonGeneration;r.providerGeneration=c.providerGeneration;
-    if(animation_->setHandVisualAuthorityV1(client_.owner(),&r)!=api::Status::Ok)return false;
+    if(animation_->setHandVisualAuthority(client_.owner(),&r)!=api::Status::Ok)return false;
     hand.visual=true;return true;
 }
 void ROCK_CALL PowerArmorRuntime::callback(const Context* c,void* self) noexcept {
@@ -238,11 +238,11 @@ void ROCK_CALL PowerArmorRuntime::callback(const Context* c,void* self) noexcept
     try{runtime.phase(*c);}catch(const std::exception& e){logger::error("Power armor interaction: {}",e.what());runtime.clear(true);}catch(...){logger::error("Power armor interaction failed");runtime.clear(true);}
 }
 void PowerArmorRuntime::phase(const Context& c) {
-    if(c.phase!=api::core::AnimationPhaseV1::BeforeRock&&c.phase!=api::core::AnimationPhaseV1::AfterRock)return;
+    if(c.phase!=api::animation::AnimationPhase::BeforeRock&&c.phase!=api::animation::AnimationPhase::AfterRock)return;
     // One snapshot per 600 owner frames, including early rejections. Do not reset
     // this counter in clear(): a rejected frame must not turn into a log flood.
-    const bool diagnose=c.phase==api::core::AnimationPhaseV1::BeforeRock&&diagnosticCountdown_==0;
-    if(c.phase==api::core::AnimationPhaseV1::BeforeRock)diagnosticCountdown_=diagnose?600:diagnosticCountdown_-1;
+    const bool diagnose=c.phase==api::animation::AnimationPhase::BeforeRock&&diagnosticCountdown_==0;
+    if(c.phase==api::animation::AnimationPhase::BeforeRock)diagnosticCountdown_=diagnose?600:diagnosticCountdown_-1;
     const auto report=[&](const char* stage,api::Status status=api::Status::Ok,std::uint32_t armorFlags=0){
         if(diagnose)logger::info("Power armor admission stage={} status={} context={:X} armor={:X} ready={} frame={} generations={}/{}/{} cell={:08X} cursor={} tracked={}",
             stage,static_cast<unsigned>(status),c.flags,armorFlags,ready_.load(),c.frameIndex,c.worldGeneration,c.skeletonGeneration,c.providerGeneration,
@@ -251,16 +251,16 @@ void PowerArmorRuntime::phase(const Context& c) {
     if(!ready_.load()||!callbackToken_){report("data-not-ready");return;}
     const std::array<std::uint32_t,3> generations{c.worldGeneration,c.skeletonGeneration,c.providerGeneration};
     if(seenEpoch_!=epoch_.load()||generations!=generations_){clear(false);seenEpoch_=epoch_.load();generations_=generations;}
-    if((c.flags&required)!=required||(c.flags&(static_cast<unsigned>(api::core::AnimationPhaseContextFlagV1::MenuBlocking)|static_cast<unsigned>(api::core::AnimationPhaseContextFlagV1::ConfigBlocking)))){report("context-blocked");clear(true);return;}
-    api::references::ReferenceQueryV1 player{};player.referenceFormId=0x14;player.worldGeneration=c.worldGeneration;player.skeletonGeneration=c.skeletonGeneration;player.providerGeneration=c.providerGeneration;
-    api::references::PowerArmorTargetV1 playerArmor{};
-    const auto armorStatus=references_->queryPowerArmorTargetV1(client_.owner(),&player,&playerArmor);
+    if((c.flags&required)!=required||(c.flags&(static_cast<unsigned>(api::animation::AnimationPhaseContextFlag::MenuBlocking)|static_cast<unsigned>(api::animation::AnimationPhaseContextFlag::ConfigBlocking)))){report("context-blocked");clear(true);return;}
+    api::grab::ReferenceQuery player{};player.referenceFormId=0x14;player.worldGeneration=c.worldGeneration;player.skeletonGeneration=c.skeletonGeneration;player.providerGeneration=c.providerGeneration;
+    api::grab::PowerArmorTarget playerArmor{};
+    const auto armorStatus=grab_->queryPowerArmorTarget(client_.owner(),&player,&playerArmor);
     if(armorStatus!=api::Status::Ok||
-        !(playerArmor.flags&static_cast<unsigned>(api::references::TargetDetailFlagV1::PowerArmorClassification))){report("player-classification",armorStatus,playerArmor.flags);clear(true);return;}
-    const bool normalHands=!(playerArmor.flags&static_cast<unsigned>(api::references::TargetDetailFlagV1::PowerArmorActor));
+        !(playerArmor.flags&static_cast<unsigned>(api::grab::TargetDetailFlag::PowerArmorClassification))){report("player-classification",armorStatus,playerArmor.flags);clear(true);return;}
+    const bool normalHands=!(playerArmor.flags&static_cast<unsigned>(api::grab::TargetDetailFlag::PowerArmorActor));
     if(!normalHands){report("player-in-power-armor",armorStatus,playerArmor.flags);clearHand(0);clearHand(1);}
-    if(c.phase==api::core::AnimationPhaseV1::AfterRock){
-        api::collision::EnvironmentV1 physics{};
+    if(c.phase==api::animation::AnimationPhase::AfterRock){
+        api::collision::Environment physics{};
         if(collisionApi_->getEnvironment(client_.owner(),&physics)!=api::Status::Ok||!current(physics.sample,c))return;
         for(std::size_t i=0;i<targets_.size();++i){auto& t=targets_[i];if(!t.ref||!t.manual||!t.admitted)continue;
             if(!allowed(t,c)){forget(t.ref);t.manual=false;t.collision.reset();for(int h=0;h<2;++h)if(control_[h].target==int(i))clearHand(h);continue;}
@@ -296,16 +296,16 @@ void PowerArmorRuntime::phase(const Context& c) {
     if(lastFrame_==c.frameIndex){report("duplicate-frame");return;}lastFrame_=c.frameIndex;scanDelay_-=std::clamp(double(c.deltaSeconds),0.,.1);scan();
     report("scan-complete",armorStatus,playerArmor.flags);
     std::array<bool,2> valid{},pressed{};std::array<Vec3,2> palms{};
-    for(int h=0;h<2;++h){auto& hand=control_[h];api::hands::HandFrameV1 raw{};api::input::RawWandButtonStateV1 button{};api::grab::HandInteractionStateV1 state{};api::input::HandInputSuppressionStateV1 suppression{};
-        valid[h]=normalHands&&hands_->getHandFrameV1(client_.owner(),side[h],&raw)==api::Status::Ok&&(raw.flags&1)&&current(raw,c)&&
-            input_->getRawWandButtonStateV1(client_.owner(),side[h],2,&button)==api::Status::Ok&&button.available&&button.sampleAgeMilliseconds<=100&&
-            grab_->getHandInteractionStateV1(client_.owner(),side[h],&state)==api::Status::Ok&&current(state,c)&&(state.flags&1)&&
-            (state.phase==api::grab::HandInteractionPhaseV1::Idle||state.phase==api::grab::HandInteractionPhaseV1::Touching)&&
-            !(state.flags&(static_cast<unsigned>(api::grab::HandInteractionFlagV1::RockGripActive)|static_cast<unsigned>(api::grab::HandInteractionFlagV1::TouchGrab)|static_cast<unsigned>(api::grab::HandInteractionFlagV1::NativeWeaponCarry)))&&
-            input_->getHandInputSuppressionStateV1(client_.owner(),side[h],&suppression)==api::Status::Ok&&!(suppression.effectiveFlags&~suppression.callerFlags);
+    for(int h=0;h<2;++h){auto& hand=control_[h];api::hands::HandFrame raw{};api::input::RawWandButtonState button{};api::grab::HandInteractionState state{};api::input::HandInputSuppressionState suppression{};
+        valid[h]=normalHands&&hands_->getHandFrame(client_.owner(),side[h],&raw)==api::Status::Ok&&(raw.flags&1)&&current(raw.sample,c)&&
+            input_->getRawWandButtonState(client_.owner(),side[h],2,&button)==api::Status::Ok&&button.available&&button.sampleAgeMilliseconds<=100&&
+            grab_->getHandInteractionState(client_.owner(),side[h],&state)==api::Status::Ok&&current(state,c)&&(state.flags&1)&&
+            (state.phase==api::grab::HandInteractionPhase::Idle||state.phase==api::grab::HandInteractionPhase::Touching)&&
+            !(state.flags&(static_cast<unsigned>(api::grab::HandInteractionFlag::RockGripActive)|static_cast<unsigned>(api::grab::HandInteractionFlag::TouchGrab)|static_cast<unsigned>(api::grab::HandInteractionFlag::NativeWeaponCarry)))&&
+            input_->getHandInputSuppressionState(client_.owner(),side[h],&suppression)==api::Status::Ok&&!(suppression.effectiveFlags&~suppression.callerFlags);
         const auto frame=valid[h]?read(raw.transform):std::nullopt;valid[h]=frame.has_value();pressed[h]=valid[h]&&button.held&&!hand.down;hand.down=valid[h]?bool(button.held):true;
         if(diagnose)logger::info("Power armor hand={} valid={} rawFlags={:X} rawFrame={} rawGenerations={}/{}/{} buttonAvailable={} buttonAgeMs={} grabPhase={} grabFlags={:X} grabFrame={} suppression={:X}/{:X} target={:08X}",
-            h,valid[h],raw.flags,raw.frameIndex,raw.worldGeneration,raw.skeletonGeneration,raw.providerGeneration,button.available,button.sampleAgeMilliseconds,static_cast<unsigned>(state.phase),state.flags,state.frameIndex,suppression.effectiveFlags,suppression.callerFlags,state.targetFormId);
+            h,valid[h],raw.flags,raw.sample.frameIndex,raw.sample.worldGeneration,raw.sample.skeletonGeneration,raw.sample.providerGeneration,button.available,button.sampleAgeMilliseconds,static_cast<unsigned>(state.phase),state.flags,state.frameIndex,suppression.effectiveFlags,suppression.callerFlags,state.targetFormId);
         if(!valid[h]){clearHand(h);continue;}
         hand.raw=*frame;palms[h]=cryo::point(*frame,cryo::palmPoint(pa::grip(profile,h!=0)));consider(state.targetFormId);
         if(hand.target>=0&&!hand.down){logger::info("Power armor wheel hand released ref={:08X} hand={}",targets_[hand.target].ref,h);clearHand(h);}

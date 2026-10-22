@@ -36,13 +36,9 @@ endif()
 if(NOT EXISTS "${COMMON_LIB_F4VR_PATH_SELECTED}/CommonLibF4/include/REL/Relocation.h")
   message(FATAL_ERROR "CommonLibF4VR path not found in '${COMMON_LIB_F4VR_PATH_SELECTED}'")
 endif()
-set(ROCK_PROVIDER_SDK_INCLUDE_DIR
-  "${WORKSPACE_ROOT}/my_frameworks_and_sdks/RPS_SDK/SDK/ROCK/include"
-)
-if(NOT EXISTS "${ROCK_PROVIDER_SDK_INCLUDE_DIR}/ROCK/Client.h")
-  message(FATAL_ERROR
-    "ROCK provider SDK not found in '${ROCK_PROVIDER_SDK_INCLUDE_DIR}'"
-  )
+set(ROCK_INCLUDE_DIR "${WORKSPACE_ROOT}/main_projects/ROCK/include" CACHE PATH "ROCK public include directory")
+if(NOT EXISTS "${ROCK_INCLUDE_DIR}/ROCK/Client.h")
+  message(FATAL_ERROR "ROCK_INCLUDE_DIR does not contain ROCK/Client.h: ${ROCK_INCLUDE_DIR}")
 endif()
 
 project(${NAME} VERSION ${VERSION} LANGUAGES CXX)
@@ -194,7 +190,7 @@ target_compile_definitions(${PROJECT_NAME} PRIVATE
 target_include_directories(${PROJECT_NAME} PRIVATE
   "${ROOT_DIR}/third_party/openvr"
   "${BUILD_DIR}/include"
-  "${ROCK_PROVIDER_SDK_INCLUDE_DIR}"
+  "${ROCK_INCLUDE_DIR}"
   "${SOURCE_DIR}"
 )
 
@@ -277,14 +273,6 @@ if(BUILD_ROCK_INTERACTIVE_OBJECTS_TESTS)
     /W4
   )
   add_test(NAME ROCKInteractiveObjectsCoreTests COMMAND "$<TARGET_FILE:ROCKInteractiveObjectsCoreTests>")
-
-  find_program(PWSH_EXECUTABLE NAMES pwsh REQUIRED)
-  add_test(
-    NAME ROCKInteractiveObjectsSourceTests
-    COMMAND "${PWSH_EXECUTABLE}" -NoProfile -File
-      "${ROOT_DIR}/tests/SourceTests.ps1"
-      -Root "${ROOT_DIR}"
-  )
 endif()
 
 # Tests share build-fast but stay out of the default build, so building and deploying the

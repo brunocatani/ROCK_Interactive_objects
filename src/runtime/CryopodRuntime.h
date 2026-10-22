@@ -5,8 +5,7 @@
 #include <ROCK/Input.h>
 #include <ROCK/Animation.h>
 #include <ROCK/Grab.h>
-#include <ROCK/References.h>
-#include <ROCK/TouchV1_1.h>
+#include <ROCK/Touch.h>
 #include <array>
 #include <atomic>
 
@@ -23,23 +22,22 @@ namespace rock_interactive_objects
         void nativeActivation(std::uint32_t referenceFormId) noexcept;
     private:
         CryopodRuntime();
-        static void ROCK_CALL phaseCallback(const rock::api::core::AnimationPhaseContextV1*,void*) noexcept;
-        void phase(const rock::api::core::AnimationPhaseContextV1&);
+        static void ROCK_CALL phaseCallback(const rock::api::animation::AnimationPhaseContext*,void*) noexcept;
+        void phase(const rock::api::animation::AnimationPhaseContext&);
         void clearHand(int hand) noexcept;
         void clearState(const char* reason) noexcept;
-        bool suppress(int hand,const rock::api::core::AnimationPhaseContextV1&) noexcept;
-        bool presentHand(int hand,const cryo::Frame& parent,const rock::api::core::AnimationPhaseContextV1&) noexcept;
+        bool suppress(int hand,const rock::api::animation::AnimationPhaseContext&) noexcept;
+        bool presentHand(int hand,const cryo::Frame& parent,const rock::api::animation::AnimationPhaseContext&) noexcept;
         bool authoredHand(int hand,cryo::Vec3 contact,std::uint32_t flags) noexcept;
         void queueActivation(bool open);
         void executeActivation(std::uint64_t ticket,bool open) noexcept;
 
         rock::api::Client client_;
-        const rock::api::hands::ApiV1* hands_{};
-        const rock::api::input::ApiV1* input_{};
-        const rock::api::animation::ApiV1* animation_{};
-        const rock::api::grab::ApiV1* grab_{};
-        const rock::api::references::ApiV1* references_{};
-        const rock::api::touch::v1_1::Api* touch_{};
+        const rock::api::hands::Api* hands_{};
+        const rock::api::input::Api* input_{};
+        const rock::api::animation::Api* animation_{};
+        const rock::api::grab::Api* grab_{};
+        const rock::api::touch::Api* touch_{};
         std::uint64_t callback_{};
         std::atomic_bool dataReady_{},boundReady_{};
         std::atomic<std::uint64_t> resetEpoch_{1},requestEpoch_{1},completedTicket_{};
