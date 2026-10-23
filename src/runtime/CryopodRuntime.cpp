@@ -146,10 +146,12 @@ namespace rock_interactive_objects
             auto status=client_.connect(query,"ROCK_Interactive_objects_Cryopod");
             if(status!=api::Status::Ok){logger::warn("Cryopod waiting for regular ROCK: status={}",static_cast<unsigned>(status));return;}
             const api::core::Api* core{};
+            api::animation::PhaseCallbackRegistration phases{};phases.callback=phaseCallback;phases.userData=this;
+            phases.phaseMask=api::animation::phaseBit(api::animation::AnimationPhase::BeforeRock)|api::animation::phaseBit(api::animation::AnimationPhase::AfterRock);
             if((status=client_.acquire(1,core))!=api::Status::Ok || (status=client_.acquire(1,hands_))!=api::Status::Ok || (status=client_.acquire(3,input_))!=api::Status::Ok ||
                 (status=client_.acquire(7,animation_))!=api::Status::Ok || (status=client_.acquire(1,grab_))!=api::Status::Ok ||
                 (status=client_.acquire(3,touch_))!=api::Status::Ok ||
-                (status=animation_->registerAnimationPhaseCallback(client_.owner(),phaseCallback,this,&callback_))!=api::Status::Ok){
+                (status=animation_->registerAnimationPhaseCallback(client_.owner(),&phases,&callback_))!=api::Status::Ok){
                 logger::error("Cryopod provider negotiation failed: status={}",static_cast<unsigned>(status));(void)client_.close();return;
             }
             boundReady_.store(true,std::memory_order_release);

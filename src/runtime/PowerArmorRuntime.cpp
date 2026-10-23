@@ -145,11 +145,13 @@ void PowerArmorRuntime::connect() noexcept {
         const auto module=GetModuleHandleA("ROCK.dll");const auto query=module?reinterpret_cast<api::QueryInterfaceV1>(GetProcAddress(module,api::kQueryExportName)):nullptr;
         auto status=client_.connect(query,"ROCK_Interactive_objects_PowerArmor");if(status!=api::Status::Ok)return;
         const api::core::Api* core{};
+        api::animation::PhaseCallbackRegistration phases{};phases.callback=callback;phases.userData=this;
+        phases.phaseMask=api::animation::phaseBit(api::animation::AnimationPhase::BeforeRock)|api::animation::phaseBit(api::animation::AnimationPhase::AfterRock);
         if((status=client_.acquire(1,core))!=api::Status::Ok||(status=client_.acquire(1,hands_))!=api::Status::Ok||
             (status=client_.acquire(3,input_))!=api::Status::Ok||(status=client_.acquire(1,grab_))!=api::Status::Ok||
             (status=client_.acquire(7,animation_))!=api::Status::Ok||
             (status=client_.acquire(3,touch_))!=api::Status::Ok||(status=client_.acquire(1,collisionApi_))!=api::Status::Ok||
-            (status=animation_->registerAnimationPhaseCallback(client_.owner(),callback,this,&callbackToken_))!=api::Status::Ok){
+            (status=animation_->registerAnimationPhaseCallback(client_.owner(),&phases,&callbackToken_))!=api::Status::Ok){
             logger::error("Power armor interaction bind rejected status={}",static_cast<unsigned>(status));(void)client_.close();return;}
         logger::info("Power armor wheel ready: one/two hands; {} source bones; wheel opening and right forearm closing, no activation/equip",profile.bones.size());
     }catch(const std::exception& e){logger::error("Power armor bind: {}",e.what());}catch(...){logger::error("Power armor bind failed");}
@@ -252,14 +254,10 @@ void PowerArmorRuntime::phase(const Context& c) {
     const std::array<std::uint32_t,3> generations{c.worldGeneration,c.skeletonGeneration,c.providerGeneration};
     if(seenEpoch_!=epoch_.load()||generations!=generations_){clear(false);seenEpoch_=epoch_.load();generations_=generations;}
     if((c.flags&required)!=required||(c.flags&(static_cast<unsigned>(api::animation::AnimationPhaseContextFlag::MenuBlocking)|static_cast<unsigned>(api::animation::AnimationPhaseContextFlag::ConfigBlocking)))){report("context-blocked");clear(true);return;}
-    api::grab::ReferenceQuery player{};player.referenceFormId=0x14;player.worldGeneration=c.worldGeneration;player.skeletonGeneration=c.skeletonGeneration;player.providerGeneration=c.providerGeneration;
-    api::grab::PowerArmorTarget playerArmor{};
-    const auto armorStatus=grab_->queryPowerArmorTarget(client_.owner(),&player,&playerArmor);
-    if(armorStatus!=api::Status::Ok||
-        !(playerArmor.flags&static_cast<unsigned>(api::grab::TargetDetailFlag::PowerArmorClassification))){report("player-classification",armorStatus,playerArmor.flags);clear(true);return;}
-    const bool normalHands=!(playerArmor.flags&static_cast<unsigned>(api::grab::TargetDetailFlag::PowerArmorActor));
-    if(!normalHands){report("player-in-power-armor",armorStatus,playerArmor.flags);clearHand(0);clearHand(1);}
     if(c.phase==api::animation::AnimationPhase::AfterRock){
+        // lastFrame_ is this frame only when BeforeRock passed the player
+        // classification below; it does not change within a frame.
+        if(lastFrame_!=c.frameIndex||std::none_of(targets_.begin(),targets_.end(),[](const auto& t){return t.ref&&t.manual&&t.admitted;}))return;
         api::collision::Environment physics{};
         if(collisionApi_->getEnvironment(client_.owner(),&physics)!=api::Status::Ok||!current(physics.sample,c))return;
         for(std::size_t i=0;i<targets_.size();++i){auto& t=targets_[i];if(!t.ref||!t.manual||!t.admitted)continue;
@@ -293,6 +291,13 @@ void PowerArmorRuntime::phase(const Context& c) {
             for(int h=0;h<2;++h)if(control_[h].target==int(i)&&!present(h,s,c))clearHand(h);
         }return;
     }
+    api::grab::ReferenceQuery player{};player.referenceFormId=0x14;player.worldGeneration=c.worldGeneration;player.skeletonGeneration=c.skeletonGeneration;player.providerGeneration=c.providerGeneration;
+    api::grab::PowerArmorTarget playerArmor{};
+    const auto armorStatus=grab_->queryPowerArmorTarget(client_.owner(),&player,&playerArmor);
+    if(armorStatus!=api::Status::Ok||
+        !(playerArmor.flags&static_cast<unsigned>(api::grab::TargetDetailFlag::PowerArmorClassification))){report("player-classification",armorStatus,playerArmor.flags);clear(true);return;}
+    const bool normalHands=!(playerArmor.flags&static_cast<unsigned>(api::grab::TargetDetailFlag::PowerArmorActor));
+    if(!normalHands){report("player-in-power-armor",armorStatus,playerArmor.flags);clearHand(0);clearHand(1);}
     if(lastFrame_==c.frameIndex){report("duplicate-frame");return;}lastFrame_=c.frameIndex;scanDelay_-=std::clamp(double(c.deltaSeconds),0.,.1);scan();
     report("scan-complete",armorStatus,playerArmor.flags);
     std::array<bool,2> valid{},pressed{};std::array<Vec3,2> palms{};
