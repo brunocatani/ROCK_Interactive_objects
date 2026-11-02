@@ -23,8 +23,7 @@ namespace rock_interactive_objects::native_runtime
         UnreadableObject,
         MissingVirtualTable,
         UnreadableVirtualSlot,
-        MissingFunction,
-        NonExecutableFunction
+        MissingFunction
     };
 
     struct VirtualDispatchInspection
@@ -67,8 +66,10 @@ namespace rock_interactive_objects::native_runtime
 
     /*
      * A readable object address does not establish a valid C++ object. Inspect
-     * the requested virtual slot and require an executable target before the
-     * caller performs typed virtual dispatch under guardedInvoke().
+     * the requested virtual slot before the caller performs typed virtual
+     * dispatch under guardedInvoke(). Page protection is not queried: this runs
+     * per scene node every frame, and a call into non-executable memory faults
+     * into guardedInvoke() like any other bad dispatch.
      */
     [[nodiscard]] VirtualDispatchInspection
     inspectVirtualDispatch(
@@ -77,7 +78,6 @@ namespace rock_interactive_objects::native_runtime
 
     // Read only. This does NOT authorize calling an arbitrary result. Hot-path
     // callers must compare it with an already qualified native entry address.
-    // Unlike inspectVirtualDispatch, this performs no VirtualQuery syscall.
     [[nodiscard]] std::uintptr_t readVirtualSlot(
         std::uintptr_t object, std::size_t slotIndex) noexcept;
 

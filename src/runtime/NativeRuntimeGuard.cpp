@@ -17,36 +17,6 @@ namespace rock_interactive_objects::native_runtime
             return address > kMinimumNativeAddress;
         }
 
-        [[nodiscard]] bool executableAddress(
-            const std::uintptr_t address) noexcept
-        {
-            if (!plausibleAddress(address)) {
-                return false;
-            }
-
-            MEMORY_BASIC_INFORMATION information{};
-            if (VirtualQuery(
-                    reinterpret_cast<const void*>(address),
-                    &information,
-                    sizeof(information)) !=
-                    sizeof(information) ||
-                information.State != MEM_COMMIT ||
-                (information.Protect &
-                    (PAGE_GUARD | PAGE_NOACCESS)) != 0) {
-                return false;
-            }
-
-            switch (information.Protect & 0xFFu) {
-            case PAGE_EXECUTE:
-            case PAGE_EXECUTE_READ:
-            case PAGE_EXECUTE_READWRITE:
-            case PAGE_EXECUTE_WRITECOPY:
-                return true;
-            default:
-                return false;
-            }
-        }
-
 #if defined(_MSC_VER)
         int captureException(
             EXCEPTION_POINTERS* exception,
@@ -172,12 +142,6 @@ namespace rock_interactive_objects::native_runtime
                 VirtualDispatchStatus::MissingFunction;
             return result;
         }
-        if (!executableAddress(result.function)) {
-            result.status =
-                VirtualDispatchStatus::
-                    NonExecutableFunction;
-            return result;
-        }
 
         result.status = VirtualDispatchStatus::Ready;
         return result;
@@ -231,8 +195,6 @@ namespace rock_interactive_objects::native_runtime
             return "unreadable-virtual-slot";
         case VirtualDispatchStatus::MissingFunction:
             return "missing-function";
-        case VirtualDispatchStatus::NonExecutableFunction:
-            return "non-executable-function";
         }
         return "unknown";
     }

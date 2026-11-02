@@ -1155,15 +1155,6 @@ namespace
         virtualTable[4] = objectAddress;
         check(native_runtime::readVirtualSlot(objectAddress,4)==objectAddress,
             "slot read remains data-only; caller must match a qualified target");
-        inspection =
-            native_runtime::inspectVirtualDispatch(
-                objectAddress,
-                4);
-        check(
-            inspection.status ==
-                native_runtime::VirtualDispatchStatus::
-                    NonExecutableFunction,
-            "native runtime guard rejects a readable non-executable virtual target");
 
         constexpr std::uintptr_t
             missingVirtualTable = 1;
