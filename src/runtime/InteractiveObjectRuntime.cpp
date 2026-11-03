@@ -1042,6 +1042,27 @@ namespace rock_interactive_objects
             snapshot) noexcept
     {
         ++_callbackFrameCounter;
+        // Frame resolutions live only for this callback, on every return path.
+        struct FrameResolutionScope
+        {
+            InteractiveObjectRuntime& runtime;
+            explicit FrameResolutionScope(
+                InteractiveObjectRuntime& owner) noexcept :
+                runtime(owner)
+            {
+                runtime.clearFrameResolutions();
+                runtime._frameResolutionsActive = true;
+            }
+            ~FrameResolutionScope() noexcept
+            {
+                runtime._frameResolutionsActive = false;
+                runtime.clearFrameResolutions();
+            }
+            FrameResolutionScope(const FrameResolutionScope&) = delete;
+            FrameResolutionScope& operator=(
+                const FrameResolutionScope&) = delete;
+        };
+        const FrameResolutionScope frameResolutionScope{ *this };
         if (!rockApiClient().ready()) {
             clearPendingNativeRequests();
             clearPublishedTargets();
@@ -1320,6 +1341,7 @@ namespace rock_interactive_objects
     {
         stopAllMotionAudio(
             kForcedAudioCleanupMilliseconds);
+        clearFrameResolutions();
         _tracked = {};
         _trackedCount = 0;
         _lastCellIdentity = 0;
@@ -1383,6 +1405,8 @@ namespace rock_interactive_objects
             snapshot)
         noexcept
     {
+        // Slots are rebuilt or reordered below.
+        clearFrameResolutions();
         auto* player = RE::PlayerCharacter::GetSingleton();
         auto* cell = player ? player->GetParentCell() : nullptr;
         ScanSummary scan{};
@@ -2462,6 +2486,8 @@ namespace rock_interactive_objects
                     "failed for form=0x{:08X}.",
                     request.referenceFormId);
             }
+            // Native activation may rebuild the reference's scene.
+            clearFrameResolutions();
 
             const bool activationEventSeen =
                 _selfDispatchActivationEventSeen.load(
@@ -3108,6 +3134,38 @@ namespace rock_interactive_objects
     }
 
     bool InteractiveObjectRuntime::resolveTracked(
+        const TrackedMechanism& tracked,
+        ResolvedMechanism& out) noexcept
+    {
+        const auto address =
+            reinterpret_cast<std::uintptr_t>(
+                std::addressof(tracked));
+        const auto first =
+            reinterpret_cast<std::uintptr_t>(_tracked.data());
+        const auto slot =
+            (address - first) / sizeof(TrackedMechanism);
+        if (!_frameResolutionsActive ||
+            address < first ||
+            slot >= _tracked.size()) {
+            return resolveTrackedLive(tracked, out);
+        }
+
+        auto& cached = _frameResolutions[slot];
+        if (!cached.valid) {
+            cached.resolved =
+                resolveTrackedLive(tracked, cached.value);
+            cached.valid = true;
+        }
+        out = cached.value;
+        return cached.resolved;
+    }
+
+    void InteractiveObjectRuntime::clearFrameResolutions() noexcept
+    {
+        _frameResolutions = {};
+    }
+
+    bool InteractiveObjectRuntime::resolveTrackedLive(
         const TrackedMechanism& tracked,
         ResolvedMechanism& out) const noexcept
     {

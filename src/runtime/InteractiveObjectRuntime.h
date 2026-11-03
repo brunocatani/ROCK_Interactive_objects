@@ -119,6 +119,21 @@ namespace rock_interactive_objects
             std::uint32_t bodyId{ kInvalidBodyId };
         };
 
+        /*
+         * One live resolution per tracked slot per provider frame. Several
+         * frame stages need the same reference, node and collision body; the
+         * scene walk behind it is the costly part. Entries exist only inside
+         * onProviderFrame and are dropped when it returns, when tracked slots
+         * change, and after a native activation, so no engine pointer outlives
+         * the callback or survives a scene change it could miss.
+         */
+        struct FrameResolution
+        {
+            bool valid{ false };
+            bool resolved{ false };
+            ResolvedMechanism value{};
+        };
+
         struct ScanSummary
         {
             std::uint32_t cellFormId{ 0 };
@@ -221,7 +236,11 @@ namespace rock_interactive_objects
 
         [[nodiscard]] bool resolveTracked(
             const TrackedMechanism& tracked,
+            ResolvedMechanism& out) noexcept;
+        [[nodiscard]] bool resolveTrackedLive(
+            const TrackedMechanism& tracked,
             ResolvedMechanism& out) const noexcept;
+        void clearFrameResolutions() noexcept;
         [[nodiscard]] std::uint32_t nextTargetGeneration()
             noexcept;
         void prepareNativeTakeover(
@@ -241,6 +260,9 @@ namespace rock_interactive_objects
 
         std::array<TrackedMechanism, kMaximumTrackedMechanisms>
             _tracked{};
+        std::array<FrameResolution, kMaximumTrackedMechanisms>
+            _frameResolutions{};
+        bool _frameResolutionsActive{ false };
         mechanism::CatalogIndex _catalogIndex{};
         mechanism::CompatibilityPolicy
             _compatibilityPolicy{};
