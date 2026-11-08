@@ -79,6 +79,7 @@ execute_process(COMMAND "${Python3_EXECUTABLE}" "${ROOT_DIR}/tools/build_power_a
   COMMAND_ERROR_IS_FATAL ANY)
 
 set(CORE_HEADERS
+  "${SOURCE_DIR}/mechanism/BobbleheadSpring.h"
   "${SOURCE_DIR}/mechanism/PowerArmorControl.h"
   "${SOURCE_DIR}/mechanism/WorldControl.h"
   "${SOURCE_DIR}/mechanism/CryopodControl.h"
@@ -97,6 +98,7 @@ set(CORE_HEADERS
   "${SOURCE_DIR}/mechanism/PersistedStateStore.h"
 )
 set(CORE_SOURCES
+  "${SOURCE_DIR}/mechanism/BobbleheadSpring.cpp"
   "${SOURCE_DIR}/mechanism/PowerArmorControl.cpp"
   "${SOURCE_DIR}/mechanism/WorldControl.cpp"
   "${SOURCE_DIR}/mechanism/CryopodControl.cpp"
@@ -150,6 +152,8 @@ target_compile_options(ROCKInteractiveObjectsRuntimeSupport PRIVATE
 )
 
 add_library(${PROJECT_NAME} SHARED
+  "${SOURCE_DIR}/runtime/BobbleheadRuntime.cpp"
+  "${SOURCE_DIR}/runtime/BobbleheadRuntime.h"
   "${SOURCE_DIR}/runtime/PowerArmorCollision.cpp"
   "${SOURCE_DIR}/runtime/PowerArmorCollision.h"
   "${SOURCE_DIR}/runtime/AuthoredScene.cpp"
