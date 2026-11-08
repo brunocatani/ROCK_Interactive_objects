@@ -15,11 +15,35 @@ Profile atSite(const Profile& source,std::size_t site) noexcept {
     if(site<source.grabSites.size()){
         const auto& grip=source.grabSites[site];result.contact=grip.contact;result.handRotation=grip.handRotation;
         if(!grip.frames.empty()){result.contactFrames=grip.frames;result.startingEnd=grip.startingEnd;}
+        if(grip.fingers.size()==15)result.fingers=grip.fingers;
     }
     return result;
 }
-bool pushAllowed(const Profile& p,double progress) noexcept {
-    return p.kind==Kind::Grab&&std::isfinite(progress)&&progress>p.startingEnd+1e-4&&progress<=1;
+std::size_t leafCount(const Profile& p) noexcept {return p.leaves.empty()?1:(std::min)(p.leaves.size(),kMaxLeaves);}
+std::size_t trackLeaf(const Profile& p,std::size_t track) noexcept {
+    if(track>=p.trackLeaves.size())return 0;
+    const std::size_t leaf=p.trackLeaves[track];return leaf<leafCount(p)?leaf:0;
+}
+Leaf leaf(const Profile& p,std::size_t index) noexcept {
+    if(p.leaves.empty()||index>=leafCount(p))return {p.startingEnd,true,-1};
+    return p.leaves[index];
+}
+bool leafFree(const Profile& p,std::size_t index,double progress) noexcept {
+    if(p.kind!=Kind::Grab||!std::isfinite(progress)||progress>1)return false;
+    const auto l=leaf(p,index);
+    return l.latched?progress>l.start+1e-4:progress>=0;
+}
+double fitLeaf(const Profile& p,std::span<const Frame> locals,std::size_t index) noexcept {
+    if(p.tracks.empty()||locals.size()!=p.tracks.size())return 0;
+    double best=std::numeric_limits<double>::infinity(),progress=0;
+    const auto count=p.tracks[0].samples.size();
+    for(std::size_t s=0;s<count;++s){double error=0;bool any=false;
+        for(std::size_t t=0;t<locals.size();++t){if(trackLeaf(p,t)!=index)continue;any=true;
+            const auto& expected=p.tracks[t].samples[s];
+            error+=lengthSquared(locals[t].position-expected.position)+100*std::pow(angularDistance(locals[t].rotation,expected.rotation),2);}
+        if(!any)return 0;
+        if(error<best){best=error;progress=double(s)/(count-1);}}
+    return progress;
 }
 Frame interpolate(const Frame& a,const Frame& b,double t) noexcept {
     Quat end=b.rotation;if(dot(a.rotation,end)<0)end={-end.w,-end.x,-end.y,-end.z};
@@ -106,23 +130,6 @@ double fit(const Profile& p,std::span<const Frame> locals) noexcept {
         error+=lengthSquared(locals[t].position-expected.position)+100*std::pow(angularDistance(locals[t].rotation,expected.rotation),2);
     }if(error<best){best=error;progress=double(s)/(count-1);}}
     return progress;
-}
-double push(const Profile& p,double progress,Vec3 contactPoint,Vec3 delta) noexcept {
-    if(p.pushFrames.size()<2||!isFinite(contactPoint)||!isFinite(delta))return progress;
-    // A measured panel contact follows the panel's source path. Handle twists
-    // and safe-wheel unlatching never manufacture panel motion on their own.
-    const auto local=cryo::localPoint(sample(p.pushFrames,progress),contactPoint);
-    const auto target=contactPoint+delta;
-    double best=lengthSquared(delta),answer=progress;
-    const int count=static_cast<int>(p.pushFrames.size()-1),center=int(progress*count);
-    for(int i=(std::max)(0,center-8);i<(std::min)(count,center+9);++i){
-        const auto a=cryo::point(p.pushFrames[i],local),b=cryo::point(p.pushFrames[i+1],local),d=b-a;
-        if(lengthSquared(d)<1e-9)continue;
-        const auto u=std::clamp(dot(target-a,d)/lengthSquared(d),0.,1.);
-        const auto distance=lengthSquared(target-(a+d*u));
-        if(distance<best){best=distance;answer=(i+u)/count;}
-    }
-    return answer;
 }
 PressProbe probe(const Profile& p,std::span<const Vec3> points) noexcept {
     const auto origin=contact(p,0);PressProbe result{};

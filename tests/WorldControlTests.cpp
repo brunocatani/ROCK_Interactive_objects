@@ -7,12 +7,6 @@ namespace c=rock_interactive_objects::cryo;
 namespace m=rock_interactive_objects::mechanism;
 void check(bool ok,const char* text){if(!ok)throw std::runtime_error(text);}
 int main(){try{
-    std::array<w::Frame,3> panel{{{{0,0,0},{},1},{{0,5,0},{},1},{{0,10,0},{},1}}};
-    w::Profile sliding;sliding.pushFrames=panel;
-    check(std::abs(w::push(sliding,.3,{50,3,90},{0,2,0})-.5)<1e-7,"panel contact did not push a partial door");
-    check(std::abs(w::push(sliding,.7,{-50,7,5},{0,-2,0})-.5)<1e-7,"opposite-side contact did not close a partial door");
-    check(std::abs(w::push(sliding,.5,{10,5,30},{3,0,0})-.5)<1e-7,"tangential contact invented door travel");
-    sliding.pushFrames={};check(w::push(sliding,.4,{},{0,10,0})==.4,"missing collision path advanced a door");
     w::Press press;
     check(!press.update(true,2,1,.01),"spawn inside activated button");
     check(!press.update(false,2,1,.01),"side/back entry activated button");
@@ -29,7 +23,7 @@ int main(){try{
     const w::Frame root{{100,-200,40},m::fromUnitAxisAngle({0,0,1},1.2),1.7};
     bool allPaths=true;
     for(const auto& original:w::authored::profiles){
-      check(!w::pushAllowed(original,0),"resting closed panel accepted a push");
+      check(!w::leaf(original,0).latched||!w::leafFree(original,0,0),"resting closed panel accepted a push");
       if(original.kind==w::Kind::CoveredButton){
         check(!w::buttonAccessible(original,0)&&!w::buttonAccessible(original,original.coverClearance-.001),"covered button admitted an obstructed press");
         check(w::buttonAccessible(original,original.coverClearance)&&w::buttonAccessible(original,1),"exposed button inaccessible");
@@ -43,7 +37,7 @@ int main(){try{
         check(!press.update(probe.inside,probe.depth,button.pressTravel,.01),"holding vault button repeated activation");
         check(w::contact(button,1).z<w::contact(button,0).z,"vault button native press direction inverted");
       }
-      if(original.kind==w::Kind::Grab){check(!w::pushAllowed(original,original.startingEnd),"latched source phase accepted a push");check(w::pushAllowed(original,1),"open panel cannot be pushed closed");}
+      if(original.kind==w::Kind::Grab){for(std::size_t l=0;l<w::leafCount(original);++l){const auto leaf=w::leaf(original,l);check(!leaf.latched||!w::leafFree(original,l,leaf.start),"latched source phase accepted a push");check(w::leafFree(original,l,1),"open panel cannot be pushed closed");}}
       for(std::size_t site=0;site<std::max(std::size_t(1),original.grabSites.size());++site){
         const auto p=w::atSite(original,site);
         check(!p.tracks.empty()&&p.fingers.size()==15&&p.contactFrames.size()==81&&p.pushFrames.size()==(p.kind==w::Kind::Grab?81:0),"bad compiled profile");

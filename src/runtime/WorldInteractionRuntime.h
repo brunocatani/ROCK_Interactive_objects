@@ -1,5 +1,6 @@
 #pragma once
 #include "mechanism/WorldControl.h"
+#include "mechanism/DoorDynamics.h"
 #include <ROCK/Client.h>
 #include <ROCK/Hands.h>
 #include <ROCK/Input.h>
@@ -24,11 +25,14 @@ private:
         std::uint32_t ref{};
         const world::Profile* profile{};
         std::uintptr_t root{}; // Identity only.
-        double progress{};
+        // One entry per door leaf; single-leaf profiles use entry 0 only.
+        std::array<double,world::kMaxLeaves> progress{};
+        std::array<double,world::kMaxLeaves> velocity{};
+        // Source-speed replay of a latch/handle or end phase: -1 closing, +1 opening.
+        std::array<int,world::kMaxLeaves> settle{};
         bool manual{}, initialized{}, pending{}, desiredOpen{}, activationOpen{};
         std::uint32_t nativeState{};
         double pendingAge{};
-        int pushSettleDirection{};
         double buttonProgress{};
         bool completed{};
         bool graphStarted{},graphReady{};
@@ -46,6 +50,18 @@ private:
         world::Vec3 previousPalm{};
         bool palmValid{};
         std::size_t site{};
+        // Grab anywhere on an unlatched leaf: the held point rides the part
+        // and the visual wrist keeps its pose relative to the part.
+        bool surface{};
+        std::uint8_t leaf{};
+        std::span<const world::Frame> surfaceFrames;
+        world::Vec3 surfacePoint{};   // In the part frame.
+        world::Frame wristInPart{};
+        world::Vec3 previousTarget{}; // Model-root hand target, for its velocity.
+        bool targetValid{};
+        // Latest leaf collision contact, for grab anywhere and push sides.
+        struct Touch { int target{-1}; std::uint8_t leaf{}; std::span<const world::Frame> frames; world::Vec3 point{}; world::Vec3 outward{}; std::uint64_t frame{}; };
+        Touch touch{};
     };
     struct Scene;
     static void ROCK_CALL callback(const Context*,void*) noexcept;
@@ -84,5 +100,6 @@ private:
     double scanDelay_{},grabStart_{};
     bool moved_{};
     int driveDirection_{};
+    void refit(Target&,const Scene&) noexcept;
 };
 }

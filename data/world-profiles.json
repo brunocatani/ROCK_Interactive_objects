@@ -149105,7 +149105,8 @@
           ],
           "node": "Door02",
           "startingEnd": 0.0125,
-          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory"
+          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory",
+          "leaf": 0
         },
         {
           "contact": [
@@ -149126,10 +149127,30 @@
           ],
           "node": "Door02",
           "startingEnd": 0.0125,
-          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory"
+          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory",
+          "leaf": 0
         }
       ],
-      "surfaceEvidence": "nif_mcp native triangles; opposite handle-region surface intersections"
+      "surfaceEvidence": "nif_mcp native triangles; opposite handle-region surface intersections",
+      "leaves": [
+        {
+          "panel": "Door02",
+          "tracks": [
+            "Door02"
+          ],
+          "start": 0.0,
+          "latched": true,
+          "referenceSite": 0
+        },
+        {
+          "panel": "Door01",
+          "tracks": [
+            "Door01"
+          ],
+          "start": 0.0,
+          "latched": false
+        }
+      ]
     },
     {
       "id": "vanilla-res01moderncloset-door01",
@@ -156228,7 +156249,8 @@
           ],
           "node": "closet doorR01",
           "startingEnd": 0.05,
-          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory"
+          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory",
+          "leaf": 0
         },
         {
           "contact": [
@@ -156249,10 +156271,30 @@
           ],
           "node": "closet doorR01",
           "startingEnd": 0.05,
-          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory"
+          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory",
+          "leaf": 0
         }
       ],
-      "surfaceEvidence": "nif_mcp native triangles; opposite handle-region surface intersections"
+      "surfaceEvidence": "nif_mcp native triangles; opposite handle-region surface intersections",
+      "leaves": [
+        {
+          "panel": "closet doorR01",
+          "tracks": [
+            "closet doorR01"
+          ],
+          "start": 0.0375,
+          "latched": true,
+          "referenceSite": 0
+        },
+        {
+          "panel": "closet doorL01",
+          "tracks": [
+            "closet doorL01"
+          ],
+          "start": 0.0375,
+          "latched": false
+        }
+      ]
     },
     {
       "id": "vanilla-res01moderncloset-door02",
@@ -163351,7 +163393,8 @@
           ],
           "node": "closet doorL002",
           "startingEnd": 0.05,
-          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory"
+          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory",
+          "leaf": 0
         },
         {
           "contact": [
@@ -163372,10 +163415,30 @@
           ],
           "node": "closet doorL002",
           "startingEnd": 0.05,
-          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory"
+          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory",
+          "leaf": 0
         }
       ],
-      "surfaceEvidence": "nif_mcp native triangles; opposite handle-region surface intersections"
+      "surfaceEvidence": "nif_mcp native triangles; opposite handle-region surface intersections",
+      "leaves": [
+        {
+          "panel": "closet doorL002",
+          "tracks": [
+            "closet doorL002"
+          ],
+          "start": 0.0375,
+          "latched": true,
+          "referenceSite": 0
+        },
+        {
+          "panel": "closet doorR002",
+          "tracks": [
+            "closet doorR002"
+          ],
+          "start": 0.0375,
+          "latched": false
+        }
+      ]
     },
     {
       "id": "vanilla-res01moderndoor01",
@@ -232604,7 +232667,8 @@
           ],
           "node": "DoorR",
           "startingEnd": 0.025,
-          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory"
+          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory",
+          "leaf": 0
         },
         {
           "contact": [
@@ -232625,10 +232689,30 @@
           ],
           "node": "DoorR",
           "startingEnd": 0.025,
-          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory"
+          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory",
+          "leaf": 0
         }
       ],
-      "surfaceEvidence": "nif_mcp native triangles; opposite handle-region surface intersections"
+      "surfaceEvidence": "nif_mcp native triangles; opposite handle-region surface intersections",
+      "leaves": [
+        {
+          "panel": "DoorR",
+          "tracks": [
+            "DoorR"
+          ],
+          "start": 0.0125,
+          "latched": true,
+          "referenceSite": 0
+        },
+        {
+          "panel": "DoorLeft",
+          "tracks": [
+            "DoorLeft"
+          ],
+          "start": 0.0125,
+          "latched": false
+        }
+      ]
     },
     {
       "id": "vanilla-bunextdoor01",
@@ -303241,7 +303325,8 @@
           ],
           "node": "DoorR",
           "startingEnd": 0.0375,
-          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory"
+          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory",
+          "leaf": 0
         },
         {
           "contact": [
@@ -303262,10 +303347,30 @@
           ],
           "node": "DoorR",
           "startingEnd": 0.0375,
-          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory"
+          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory",
+          "leaf": 0
         }
       ],
-      "surfaceEvidence": "nif_mcp native triangles; opposite handle-region surface intersections"
+      "surfaceEvidence": "nif_mcp native triangles; opposite handle-region surface intersections",
+      "leaves": [
+        {
+          "panel": "DoorR",
+          "tracks": [
+            "DoorR"
+          ],
+          "start": 0.0375,
+          "latched": true,
+          "referenceSite": 0
+        },
+        {
+          "panel": "DoorL",
+          "tracks": [
+            "DoorL"
+          ],
+          "start": 0.175,
+          "latched": false
+        }
+      ]
     },
     {
       "id": "vanilla-castledoorlg01",
@@ -310364,7 +310469,8 @@
           ],
           "node": "Door01",
           "startingEnd": 0.05,
-          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory"
+          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory",
+          "leaf": 0
         },
         {
           "contact": [
@@ -310385,10 +310491,30 @@
           ],
           "node": "Door01",
           "startingEnd": 0.05,
-          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory"
+          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory",
+          "leaf": 0
         }
       ],
-      "surfaceEvidence": "nif_mcp native triangles; opposite handle-region surface intersections"
+      "surfaceEvidence": "nif_mcp native triangles; opposite handle-region surface intersections",
+      "leaves": [
+        {
+          "panel": "Door01",
+          "tracks": [
+            "Door01"
+          ],
+          "start": 0.0375,
+          "latched": true,
+          "referenceSite": 0
+        },
+        {
+          "panel": "Door02",
+          "tracks": [
+            "Door02"
+          ],
+          "start": 0.0375,
+          "latched": false
+        }
+      ]
     },
     {
       "id": "vanilla-greenhsdoorsm01",
@@ -376214,7 +376340,8 @@
           ],
           "node": "DoorKnob01",
           "startingEnd": 0.0625,
-          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory"
+          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory",
+          "leaf": 0
         },
         {
           "contact": [
@@ -377371,10 +377498,32 @@
           ],
           "node": "DoorKnob01",
           "startingEnd": 0.0875,
-          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory"
+          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory",
+          "leaf": 0
         }
       ],
-      "surfaceEvidence": "nif_mcp native triangles; opposite handle-region surface intersections"
+      "surfaceEvidence": "nif_mcp native triangles; opposite handle-region surface intersections",
+      "leaves": [
+        {
+          "panel": "ActualDoor01",
+          "tracks": [
+            "ActualDoor01",
+            "DoorKnob01"
+          ],
+          "start": 0.15,
+          "latched": true,
+          "referenceSite": 0
+        },
+        {
+          "panel": "REF_ATTACH_NODE",
+          "tracks": [
+            "DoorKnob02",
+            "REF_ATTACH_NODE"
+          ],
+          "start": 0.225,
+          "latched": false
+        }
+      ]
     },
     {
       "id": "vanilla-bldwoodpdoor01",
@@ -422058,7 +422207,8 @@
           ],
           "node": "Left",
           "startingEnd": 0.0375,
-          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory"
+          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory",
+          "leaf": 0
         },
         {
           "contact": [
@@ -422079,10 +422229,30 @@
           ],
           "node": "Left",
           "startingEnd": 0.0375,
-          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory"
+          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory",
+          "leaf": 0
         }
       ],
-      "surfaceEvidence": "nif_mcp native triangles; opposite handle-region surface intersections"
+      "surfaceEvidence": "nif_mcp native triangles; opposite handle-region surface intersections",
+      "leaves": [
+        {
+          "panel": "Left",
+          "tracks": [
+            "Left"
+          ],
+          "start": 0.025,
+          "latched": true,
+          "referenceSite": 0
+        },
+        {
+          "panel": "Right",
+          "tracks": [
+            "Right"
+          ],
+          "start": 0.025,
+          "latched": false
+        }
+      ]
     },
     {
       "id": "vanilla-dckitshackinvert26secretdoor01",
@@ -509224,7 +509394,8 @@
           ],
           "node": "REF_ATTACH_NODE",
           "startingEnd": 0.0375,
-          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory"
+          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory",
+          "leaf": 0
         },
         {
           "contact": [
@@ -509245,10 +509416,30 @@
           ],
           "node": "REF_ATTACH_NODE",
           "startingEnd": 0.0375,
-          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory"
+          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory",
+          "leaf": 0
         }
       ],
-      "surfaceEvidence": "nif_mcp native triangles; opposite handle-region surface intersections"
+      "surfaceEvidence": "nif_mcp native triangles; opposite handle-region surface intersections",
+      "leaves": [
+        {
+          "panel": "REF_ATTACH_NODE",
+          "tracks": [
+            "REF_ATTACH_NODE"
+          ],
+          "start": 0.025,
+          "latched": true,
+          "referenceSite": 0
+        },
+        {
+          "panel": "DoorTwo",
+          "tracks": [
+            "DoorTwo"
+          ],
+          "start": 0.025,
+          "latched": false
+        }
+      ]
     },
     {
       "id": "vanilla-indmetaldbdoorpod01",
@@ -516347,7 +516538,8 @@
           ],
           "node": "REF_ATTACH_NODE",
           "startingEnd": 0.0375,
-          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory"
+          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory",
+          "leaf": 0
         },
         {
           "contact": [
@@ -516368,10 +516560,30 @@
           ],
           "node": "REF_ATTACH_NODE",
           "startingEnd": 0.0375,
-          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory"
+          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory",
+          "leaf": 0
         }
       ],
-      "surfaceEvidence": "nif_mcp native triangles; opposite handle-region surface intersections"
+      "surfaceEvidence": "nif_mcp native triangles; opposite handle-region surface intersections",
+      "leaves": [
+        {
+          "panel": "REF_ATTACH_NODE",
+          "tracks": [
+            "REF_ATTACH_NODE"
+          ],
+          "start": 0.025,
+          "latched": true,
+          "referenceSite": 0
+        },
+        {
+          "panel": "DoorTwo",
+          "tracks": [
+            "DoorTwo"
+          ],
+          "start": 0.025,
+          "latched": false
+        }
+      ]
     },
     {
       "id": "vanilla-indmetaldoor01",
@@ -685627,7 +685839,8 @@
           ],
           "node": "REF_ATTACH_NODE",
           "startingEnd": 0.0375,
-          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory"
+          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory",
+          "leaf": 0
         },
         {
           "contact": [
@@ -685648,10 +685861,30 @@
           ],
           "node": "REF_ATTACH_NODE",
           "startingEnd": 0.0375,
-          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory"
+          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory",
+          "leaf": 0
         }
       ],
-      "surfaceEvidence": "nif_mcp native triangles; opposite handle-region surface intersections"
+      "surfaceEvidence": "nif_mcp native triangles; opposite handle-region surface intersections",
+      "leaves": [
+        {
+          "panel": "REF_ATTACH_NODE",
+          "tracks": [
+            "REF_ATTACH_NODE"
+          ],
+          "start": 0.025,
+          "latched": true,
+          "referenceSite": 0
+        },
+        {
+          "panel": "REF_ATTACH_NODE@#0",
+          "tracks": [
+            "REF_ATTACH_NODE@#0"
+          ],
+          "start": 0.025,
+          "latched": false
+        }
+      ]
     },
     {
       "id": "vanilla-utilmetaldoor01",
@@ -871387,7 +871620,8 @@
           ],
           "node": "DoorL",
           "startingEnd": 0.0375,
-          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory"
+          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory",
+          "leaf": 0
         },
         {
           "contact": [
@@ -871408,10 +871642,30 @@
           ],
           "node": "DoorL",
           "startingEnd": 0.0375,
-          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory"
+          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory",
+          "leaf": 0
         }
       ],
-      "surfaceEvidence": "nif_mcp native triangles; opposite handle-region surface intersections"
+      "surfaceEvidence": "nif_mcp native triangles; opposite handle-region surface intersections",
+      "leaves": [
+        {
+          "panel": "DoorL",
+          "tracks": [
+            "DoorL"
+          ],
+          "start": 0.025,
+          "latched": true,
+          "referenceSite": 0
+        },
+        {
+          "panel": "DoorR",
+          "tracks": [
+            "DoorR"
+          ],
+          "start": 0.025,
+          "latched": false
+        }
+      ]
     },
     {
       "id": "vanilla-metalmeshdoorsm01",
@@ -893059,7 +893313,8 @@
           ],
           "node": "PaintedWoodDoorDoubleA01@#0",
           "startingEnd": 0.1375,
-          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory"
+          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory",
+          "leaf": 0
         },
         {
           "contact": [
@@ -893080,10 +893335,30 @@
           ],
           "node": "PaintedWoodDoorDoubleA01@#0",
           "startingEnd": 0.1375,
-          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory"
+          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory",
+          "leaf": 0
         }
       ],
-      "surfaceEvidence": "nif_mcp native triangles; opposite handle-region surface intersections"
+      "surfaceEvidence": "nif_mcp native triangles; opposite handle-region surface intersections",
+      "leaves": [
+        {
+          "panel": "PaintedWoodDoorDoubleA01@#0",
+          "tracks": [
+            "PaintedWoodDoorDoubleA01@#0"
+          ],
+          "start": 0.1375,
+          "latched": true,
+          "referenceSite": 0
+        },
+        {
+          "panel": "PaintedWoodDoorDoubleA01",
+          "tracks": [
+            "PaintedWoodDoorDoubleA01"
+          ],
+          "start": 0.1375,
+          "latched": false
+        }
+      ]
     },
     {
       "id": "vanilla-paintedwooddoorwin01",
@@ -981398,7 +981673,8 @@
           ],
           "node": "DeerFence_Gate01_Left",
           "startingEnd": 0.025,
-          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory"
+          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory",
+          "leaf": 0
         },
         {
           "contact": [
@@ -981419,10 +981695,30 @@
           ],
           "node": "DeerFence_Gate01_Left",
           "startingEnd": 0.025,
-          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory"
+          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory",
+          "leaf": 0
         }
       ],
-      "surfaceEvidence": "nif_mcp native triangles; opposite handle-region surface intersections"
+      "surfaceEvidence": "nif_mcp native triangles; opposite handle-region surface intersections",
+      "leaves": [
+        {
+          "panel": "DeerFence_Gate01_Left",
+          "tracks": [
+            "DeerFence_Gate01_Left"
+          ],
+          "start": 0.025,
+          "latched": true,
+          "referenceSite": 0
+        },
+        {
+          "panel": "DeerFence_Gate01_Right",
+          "tracks": [
+            "DeerFence_Gate01_Right"
+          ],
+          "start": 0.025,
+          "latched": false
+        }
+      ]
     },
     {
       "id": "vanilla-deerfence_gate01",
@@ -988521,7 +988817,8 @@
           ],
           "node": "DeerFence_Gate01_Left",
           "startingEnd": 0.025,
-          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory"
+          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory",
+          "leaf": 0
         },
         {
           "contact": [
@@ -988542,10 +988839,30 @@
           ],
           "node": "DeerFence_Gate01_Left",
           "startingEnd": 0.025,
-          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory"
+          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory",
+          "leaf": 0
         }
       ],
-      "surfaceEvidence": "nif_mcp native triangles; opposite handle-region surface intersections"
+      "surfaceEvidence": "nif_mcp native triangles; opposite handle-region surface intersections",
+      "leaves": [
+        {
+          "panel": "DeerFence_Gate01_Left",
+          "tracks": [
+            "DeerFence_Gate01_Left"
+          ],
+          "start": 0.025,
+          "latched": true,
+          "referenceSite": 0
+        },
+        {
+          "panel": "DeerFence_Gate01_Right",
+          "tracks": [
+            "DeerFence_Gate01_Right"
+          ],
+          "start": 0.025,
+          "latched": false
+        }
+      ]
     },
     {
       "id": "vanilla-fencechainlinkgate01",
@@ -1014434,7 +1014751,8 @@
           ],
           "node": "Gate@#0",
           "startingEnd": 0.1125,
-          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory"
+          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory",
+          "leaf": 0
         },
         {
           "contact": [
@@ -1014455,10 +1014773,30 @@
           ],
           "node": "Gate@#0",
           "startingEnd": 0.1125,
-          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory"
+          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory",
+          "leaf": 0
         }
       ],
-      "surfaceEvidence": "nif_mcp native triangles; opposite handle-region surface intersections"
+      "surfaceEvidence": "nif_mcp native triangles; opposite handle-region surface intersections",
+      "leaves": [
+        {
+          "panel": "Gate@#0",
+          "tracks": [
+            "Gate@#0"
+          ],
+          "start": 0.1,
+          "latched": true,
+          "referenceSite": 0
+        },
+        {
+          "panel": "Gate",
+          "tracks": [
+            "Gate"
+          ],
+          "start": 0.1,
+          "latched": false
+        }
+      ]
     },
     {
       "id": "vanilla-fencechainlinkgatelarge02",
@@ -1021557,7 +1021895,8 @@
           ],
           "node": "Gate@#0",
           "startingEnd": 0.1125,
-          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory"
+          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory",
+          "leaf": 0
         },
         {
           "contact": [
@@ -1021578,10 +1021917,30 @@
           ],
           "node": "Gate@#0",
           "startingEnd": 0.1125,
-          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory"
+          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory",
+          "leaf": 0
         }
       ],
-      "surfaceEvidence": "nif_mcp native triangles; opposite handle-region surface intersections"
+      "surfaceEvidence": "nif_mcp native triangles; opposite handle-region surface intersections",
+      "leaves": [
+        {
+          "panel": "Gate@#0",
+          "tracks": [
+            "Gate@#0"
+          ],
+          "start": 0.1,
+          "latched": true,
+          "referenceSite": 0
+        },
+        {
+          "panel": "Gate",
+          "tracks": [
+            "Gate"
+          ],
+          "start": 0.1,
+          "latched": false
+        }
+      ]
     },
     {
       "id": "vanilla-fencechainlinkgatestandalone01",
@@ -1042923,7 +1043282,8 @@
           ],
           "node": "B_GATE_R",
           "startingEnd": 0.0375,
-          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory"
+          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory",
+          "leaf": 0
         },
         {
           "contact": [
@@ -1042944,10 +1043304,30 @@
           ],
           "node": "B_GATE_R",
           "startingEnd": 0.0375,
-          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory"
+          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory",
+          "leaf": 0
         }
       ],
-      "surfaceEvidence": "nif_mcp native triangles; opposite handle-region surface intersections"
+      "surfaceEvidence": "nif_mcp native triangles; opposite handle-region surface intersections",
+      "leaves": [
+        {
+          "panel": "B_GATE_R",
+          "tracks": [
+            "B_GATE_R"
+          ],
+          "start": 0.025,
+          "latched": true,
+          "referenceSite": 0
+        },
+        {
+          "panel": "B_GATE_L",
+          "tracks": [
+            "B_GATE_L"
+          ],
+          "start": 0.025,
+          "latched": false
+        }
+      ]
     },
     {
       "id": "vanilla-fusebox_lid",
@@ -1062019,7 +1062399,8 @@
           ],
           "node": "GateL",
           "startingEnd": 0.1375,
-          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory"
+          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory",
+          "leaf": 0
         },
         {
           "contact": [
@@ -1062040,10 +1062421,30 @@
           ],
           "node": "GateL",
           "startingEnd": 0.1375,
-          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory"
+          "poseEvidence": "FRIK anatomical wrist basis; outside approach; native handle trajectory",
+          "leaf": 0
         }
       ],
-      "surfaceEvidence": "nif_mcp native triangles; opposite handle-region surface intersections"
+      "surfaceEvidence": "nif_mcp native triangles; opposite handle-region surface intersections",
+      "leaves": [
+        {
+          "panel": "GateL",
+          "tracks": [
+            "GateL"
+          ],
+          "start": 0.125,
+          "latched": true,
+          "referenceSite": 0
+        },
+        {
+          "panel": "GateR",
+          "tracks": [
+            "GateR"
+          ],
+          "start": 0.0375,
+          "latched": false
+        }
+      ]
     },
     {
       "id": "vanilla-powerbox_activator_lid",

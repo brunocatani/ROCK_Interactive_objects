@@ -44,11 +44,24 @@ for i,p in enumerate(data['profiles']):
     frames(prefix+'push',p['pushFrames'])
     lines.append(f'inline constexpr std::array<std::uint32_t,{len(p["bases"])}> {prefix}bases{{'+','.join('0x'+b for b in p['bases'])+'};')
     sites=p.get('grabSites',[])
-    assert len(sites) in (0,1,2)
+    assert len(sites)<=16
+    leaves=p.get('leaves',[])
+    assert len(leaves)!=1 and len(leaves)<=4
+    trackleaves=[0]*len(p['tracks'])
+    for li,leaf in enumerate(leaves):
+        for name in leaf['tracks']:
+            if name in p['tracks']:trackleaves[list(p['tracks']).index(name)]=li
+    lines.append(f'inline constexpr std::array<std::uint8_t,{len(trackleaves) if leaves else 0}> {prefix}trackleaves{{'+(','.join(map(str,trackleaves)) if leaves else '')+'};')
+    leafvalues=[]
+    for leaf in leaves:
+        assert 0<=leaf['start']<1 and leaf.get('referenceSite',-1)<len(sites)
+        leafvalues.append('{'+number(leaf['start'])+','+('true' if leaf['latched'] else 'false')+','+str(leaf.get('referenceSite',-1))+'}')
+    lines.append(f'inline constexpr std::array<Leaf,{len(leafvalues)}> {prefix}leaves{{{{'+','.join(leafvalues)+'}};')
     sitevalues=[]
     for si,site in enumerate(sites):
-        name=f'{prefix}site{si}';frames(name,site.get('frames',[]))
-        sitevalues.append('{'+vector(site['contact'])+','+rotation(site['handRotation'])+','+vector(site['outward'])+','+name+','+number(site.get('startingEnd',0))+'}')
+        name=f'{prefix}site{si}';frames(name,site.get('frames',[]));frames(name+'fingers',site.get('fingers',[]))
+        assert site.get('leaf',0)<max(1,len(leaves))
+        sitevalues.append('{'+vector(site['contact'])+','+rotation(site['handRotation'])+','+vector(site['outward'])+','+name+','+number(site.get('startingEnd',0))+','+name+'fingers,'+str(site.get('leaf',0))+'}')
     lines.append(f'inline constexpr std::array<GrabSite,{len(sites)}> {prefix}sites{{{{'+','.join(sitevalues)+'}};')
     parts=[]
     for pi,part in enumerate(p.get('pushParts',[])):
@@ -56,7 +69,7 @@ for i,p in enumerate(data['profiles']):
         name=f'{prefix}push{pi}';frames(name,part['frames']);parts.append('{'+json.dumps(part['node'])+','+name+'}')
     lines.append(f'inline constexpr std::array<PushPart,{len(parts)}> {prefix}parts{{{{'+','.join(parts)+'}};')
     frames(prefix+'button',p.get('buttonFrames',[]))
-    profiles.append('{'+','.join([json.dumps(p['id']),json.dumps(p['model']),json.dumps(p.get('sourceHash','')),'Kind::'+p['kind'],prefix+'bases',prefix+'tracks',prefix+'contact',vector(p['contact']),rotation(p['handRotation']),number(p['radius']),number(p['pressRadius']),vector(p['pressAxis']),number(p['pressTravel']),prefix+'fingers',prefix+'push',json.dumps(p['pushNode']),number(p.get('sourceDuration',1)),number(p.get('settlingStart',1)),number(p.get('startingEnd',0)),number(max(500,max(math.sqrt(sum(v*v for v in f['position']))+math.sqrt(sum(v*v for v in p['contact']))*f['scale']+100 for f in p['contactFrames']))),prefix+'sites',prefix+'parts',prefix+'button',vector(p.get('buttonContact',[0,0,0])),number(p.get('coverClearance',1))])+'}')
+    profiles.append('{'+','.join([json.dumps(p['id']),json.dumps(p['model']),json.dumps(p.get('sourceHash','')),'Kind::'+p['kind'],prefix+'bases',prefix+'tracks',prefix+'contact',vector(p['contact']),rotation(p['handRotation']),number(p['radius']),number(p['pressRadius']),vector(p['pressAxis']),number(p['pressTravel']),prefix+'fingers',prefix+'push',json.dumps(p['pushNode']),number(p.get('sourceDuration',1)),number(p.get('settlingStart',1)),number(p.get('startingEnd',0)),number(max(500,max(math.sqrt(sum(v*v for v in f['position']))+math.sqrt(sum(v*v for v in p['contact']))*f['scale']+100 for f in p['contactFrames']))),prefix+'sites',prefix+'parts',prefix+'button',vector(p.get('buttonContact',[0,0,0])),number(p.get('coverClearance',1)),prefix+'trackleaves',prefix+'leaves'])+'}')
 lines.append(f'inline constexpr std::array<Profile,{len(profiles)}> profiles{{{{'+','.join(profiles)+'}};\n}')
 text='\n'.join(lines)+'\n';output.parent.mkdir(parents=True,exist_ok=True)
 if not output.exists() or output.read_text()!=text:output.write_text(text,encoding='utf-8')
