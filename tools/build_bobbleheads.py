@@ -4,12 +4,21 @@ Pipeline (NIF steps go through nif_mcp; this script only handles glTF):
   1. nif_export_gltf each Meshes/SetDressing/Bobbleheads/<Name>.nif to
      <work>/source/<Name>.glb.
   2. python tools/build_bobbleheads.py <work>/source <work>/split
-     writes <work>/split/<Name>.glb and <work>/split/report.json.
-  3. Template: the vanilla NIF with every render shape removed
-     (nif_cast_spell "Block/Remove Branch", highest block first), keeping
-     the root, BSX and the vanilla collision.
-  4. nif_import_gltf(template, <work>/split/<Name>.glb) writes
+     writes <work>/split/<Name>.glb, <work>/split/<Name>.body.txt (the body
+     triangles in game units) and <work>/split/report.json.
+  3. Template: the vanilla NIF with every render shape and the vanilla
+     collision object removed (nif_cast_spell "Block/Remove Branch", highest
+     block first), keeping the root and BSX.
+  4. nif_import_gltf(template, <work>/split/<Name>.glb) -> <work>/<Name>.nif.
+  5. collision_hulls <Name>.body.txt <Name>.hulls.json 4 3839073443 1.0
+     (tools/collision_hulls.cpp: Reload Maker's concavity decomposition),
+     then nif_add_collision_hulls and nif_elric_process write
      assets/Meshes/SetDressing/Bobbleheads/<Name>.nif.
+
+Collision covers the body and base only. The vanilla box enclosed the whole
+figure (and, for Strength, reached 10 units above the head), so a finger
+reaching for the head hit it and shoved the figure instead of the head. The
+layer (4, clutter) and material hash are the vanilla body's.
 
 The head is found by texture region, which does not depend on the pose: every
 bobblehead shares one VaultBoy mesh whose face and hair are its two large
@@ -253,11 +262,13 @@ def build(path, out_dir):
     writer = Writer()
     meshes, nodes = [], []
     head_children, body_children = [], []
+    body_triangles = []
     for s in shapes:
         tri_head = masks[s.name][s.indices].all(1)
         tri_mixed = masks[s.name][s.indices].any(1) & ~tri_head
         if tri_mixed.any():
             raise ValueError(f"{model}/{s.name}: triangles straddle the split")
+        body_triangles.append(s.pos[s.indices[~tri_head]].reshape(-1, 9))
         for is_head, tri_mask in ((False, ~tri_head), (True, tri_head)):
             if not tri_mask.any():
                 continue
@@ -299,6 +310,8 @@ def build(path, out_dir):
     out = out_dir / f"{model}.glb"
     out.write_bytes(struct.pack("<4sII", b"glTF", 2, total) + struct.pack("<II", len(payload), 0x4E4F534A) + payload
                     + struct.pack("<II", len(blob), 0x004E4942) + blob)
+    # Collision source: every body triangle, in NIF game units.
+    np.savetxt(out_dir / f"{model}.body.txt", np.concatenate(body_triangles), fmt="%.6f")
     head_vb = vb.pos[masks[vb.name]]
     return {
         "model": model,
