@@ -5,6 +5,9 @@
 #include "runtime/WorldInteractionRuntime.h"
 #include "support/Logger.h"
 
+#include <RPS/Runtime/HookChain.h>
+#include <intrin.h>
+
 #include <array>
 #include <atomic>
 #include <cstdint>
@@ -73,6 +76,10 @@ namespace rock_interactive_objects::native_open_close_hook
                        displacement);
         }
 
+        // Written once at install before any call site is patched, then read-only.
+        std::array<std::uintptr_t, kCallsites.size()> s_sites{};
+        std::array<std::uintptr_t, kCallsites.size()> s_callees{};
+
         void onNativeOpenClose(
             RE::TESObjectREFR* reference,
             RE::TESObjectREFR* activator) noexcept
@@ -95,8 +102,15 @@ namespace rock_interactive_objects::native_open_close_hook
                             0);
             }
 
-            const auto original =
-                s_original.load(std::memory_order_acquire);
+            // Each call site's own callee: the dispatcher or another plugin's detour.
+            const auto site = reinterpret_cast<std::uintptr_t>(_ReturnAddress()) - 5;
+            auto original = s_original.load(std::memory_order_acquire);
+            for (std::size_t index = 0; index < kCallsites.size(); ++index) {
+                if (s_sites[index] == site && s_callees[index]) {
+                    original = reinterpret_cast<NativeOpenCloseDispatcher>(s_callees[index]);
+                    break;
+                }
+            }
             if (original) {
                 original(reference, activator);
             }
@@ -124,8 +138,10 @@ namespace rock_interactive_objects::native_open_close_hook
                     base + kCallsites[index].rva;
                 const auto target =
                     decodeDirectCallTarget(address);
-                if (!target ||
-                    *target != expectedTarget) {
+                // The dispatcher, or another plugin's detour this hook calls through.
+                const auto resolved =
+                    RPS::Runtime::HookChain::resolveCall(address, expectedTarget);
+                if (!target || !resolved) {
                     logger::critical(
                         "Native open/close hook preflight "
                         "rejected {} callsite at 0x{:X}; "
@@ -137,6 +153,12 @@ namespace rock_interactive_objects::native_open_close_hook
                     return false;
                 }
                 verifiedTargets[index] = *target;
+                s_sites[index] = address;
+                s_callees[index] = resolved.callee;
+                if (resolved.foreign()) {
+                    logger::info("Native open/close {} callsite is already hooked by {}; this hook calls through it",
+                        kCallsites[index].purpose, resolved.owner);
+                }
             }
 
             s_original.store(

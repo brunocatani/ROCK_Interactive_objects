@@ -40,6 +40,11 @@ set(ROCK_INCLUDE_DIR "${WORKSPACE_ROOT}/main_projects/ROCK/include" CACHE PATH "
 if(NOT EXISTS "${ROCK_INCLUDE_DIR}/ROCK/Client.h")
   message(FATAL_ERROR "ROCK_INCLUDE_DIR does not contain ROCK/Client.h: ${ROCK_INCLUDE_DIR}")
 endif()
+# RPS Framework's hook chaining (header only).
+set(RPS_FRAMEWORK_INCLUDE_DIR "${WORKSPACE_ROOT}/my_frameworks_and_sdks/RPS_Framework/include" CACHE PATH "RPS Framework public include directory")
+if(NOT EXISTS "${RPS_FRAMEWORK_INCLUDE_DIR}/RPS/Runtime/HookChain.h")
+  message(FATAL_ERROR "RPS_FRAMEWORK_INCLUDE_DIR does not contain RPS/Runtime/HookChain.h: ${RPS_FRAMEWORK_INCLUDE_DIR}")
+endif()
 
 project(${NAME} VERSION ${VERSION} LANGUAGES CXX)
 
@@ -191,6 +196,7 @@ target_include_directories(${PROJECT_NAME} PRIVATE
   "${ROOT_DIR}/third_party/openvr"
   "${BUILD_DIR}/include"
   "${ROCK_INCLUDE_DIR}"
+  "${RPS_FRAMEWORK_INCLUDE_DIR}"
   "${SOURCE_DIR}"
 )
 
