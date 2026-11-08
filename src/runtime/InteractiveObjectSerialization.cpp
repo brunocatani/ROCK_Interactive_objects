@@ -1,5 +1,4 @@
 #include "runtime/InteractiveObjectRuntime.h"
-#include "runtime/PowerArmorRuntime.h"
 #include "runtime/VaultDoorState.h"
 
 #include "mechanism/CuratedCatalog.h"
@@ -281,7 +280,6 @@ namespace rock_interactive_objects
             type,
             version,
             length)) {
-            if (PowerArmorRuntime::get().loadRecord(serialization, type, version, length)) continue;
             if (vault_door::load(serialization, type, version, length)) continue;
             if (type != kStateRecordType) {
                 if (!discardBytes(serialization, length)) {

@@ -72,15 +72,8 @@ execute_process(COMMAND "${Python3_EXECUTABLE}" "${ROOT_DIR}/tools/build_world_p
   "${ROOT_DIR}/data/world-profiles.json" "${BUILD_DIR}/include/WorldProfileData.h"
   COMMAND_ERROR_IS_FATAL ANY)
 
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
-  "${ROOT_DIR}/data/power-armor-wheel.json" "${ROOT_DIR}/tools/build_power_armor.py")
-execute_process(COMMAND "${Python3_EXECUTABLE}" "${ROOT_DIR}/tools/build_power_armor.py"
-  "${ROOT_DIR}/data/power-armor-wheel.json" "${BUILD_DIR}/include/PowerArmorData.h"
-  COMMAND_ERROR_IS_FATAL ANY)
-
 set(CORE_HEADERS
   "${SOURCE_DIR}/mechanism/BobbleheadSpring.h"
-  "${SOURCE_DIR}/mechanism/PowerArmorControl.h"
   "${SOURCE_DIR}/mechanism/WorldControl.h"
   "${SOURCE_DIR}/mechanism/DoorDynamics.h"
   "${SOURCE_DIR}/mechanism/CryopodControl.h"
@@ -100,7 +93,6 @@ set(CORE_HEADERS
 )
 set(CORE_SOURCES
   "${SOURCE_DIR}/mechanism/BobbleheadSpring.cpp"
-  "${SOURCE_DIR}/mechanism/PowerArmorControl.cpp"
   "${SOURCE_DIR}/mechanism/WorldControl.cpp"
   "${SOURCE_DIR}/mechanism/DoorDynamics.cpp"
   "${SOURCE_DIR}/mechanism/CryopodControl.cpp"
@@ -156,12 +148,8 @@ target_compile_options(ROCKInteractiveObjectsRuntimeSupport PRIVATE
 add_library(${PROJECT_NAME} SHARED
   "${SOURCE_DIR}/runtime/BobbleheadRuntime.cpp"
   "${SOURCE_DIR}/runtime/BobbleheadRuntime.h"
-  "${SOURCE_DIR}/runtime/PowerArmorCollision.cpp"
-  "${SOURCE_DIR}/runtime/PowerArmorCollision.h"
   "${SOURCE_DIR}/runtime/AuthoredScene.cpp"
   "${SOURCE_DIR}/runtime/AuthoredScene.h"
-  "${SOURCE_DIR}/runtime/PowerArmorRuntime.cpp"
-  "${SOURCE_DIR}/runtime/PowerArmorRuntime.h"
   "${SOURCE_DIR}/runtime/VaultConsoleAction.cpp"
   "${SOURCE_DIR}/runtime/VaultConsoleAction.h"
   "${SOURCE_DIR}/runtime/VaultDoorState.cpp"
@@ -255,11 +243,6 @@ endif()
 option(BUILD_ROCK_INTERACTIVE_OBJECTS_TESTS "Build focused ROCK Interactive Objects foundation tests." OFF)
 if(BUILD_ROCK_INTERACTIVE_OBJECTS_TESTS)
   enable_testing()
-  add_executable(PowerArmorControlTests "${ROOT_DIR}/tests/PowerArmorControlTests.cpp")
-  target_compile_features(PowerArmorControlTests PRIVATE cxx_std_23)
-  target_include_directories(PowerArmorControlTests PRIVATE "${BUILD_DIR}/include")
-  target_link_libraries(PowerArmorControlTests PRIVATE ROCKInteractiveObjectsCore)
-  add_test(NAME PowerArmorControlTests COMMAND "$<TARGET_FILE:PowerArmorControlTests>")
   add_executable(WorldControlTests "${ROOT_DIR}/tests/WorldControlTests.cpp")
   target_compile_features(WorldControlTests PRIVATE cxx_std_23)
   target_include_directories(WorldControlTests PRIVATE "${BUILD_DIR}/include")

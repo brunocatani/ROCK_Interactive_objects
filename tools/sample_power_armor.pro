@@ -1,9 +1,0 @@
-QT = core
-CONFIG += console c++20 release
-CONFIG -= app_bundle debug_and_release
-TEMPLATE = app
-TARGET = SamplePowerArmor
-isEmpty(RELOADMAKER_SOURCE): RELOADMAKER_SOURCE = F:/fo4dev/personal_devtools/reload_maker_v2/src
-INCLUDEPATH += $$RELOADMAKER_SOURCE
-SOURCES += $$PWD/sample_power_armor.cpp $$RELOADMAKER_SOURCE/HkxReader.cpp
-HEADERS += $$RELOADMAKER_SOURCE/HkxReader.h

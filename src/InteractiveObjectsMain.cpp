@@ -6,7 +6,6 @@
 #include "runtime/Serialization.h"
 #include "runtime/CryopodRuntime.h"
 #include "runtime/WorldInteractionRuntime.h"
-#include "runtime/PowerArmorRuntime.h"
 #include "runtime/VaultDoorState.h"
 #include "runtime/BobbleheadRuntime.h"
 
@@ -59,36 +58,30 @@ namespace
             runtime.onRockAvailable();
             rock_interactive_objects::CryopodRuntime::get().connect();
             rock_interactive_objects::WorldInteractionRuntime::get().connect();
-            rock_interactive_objects::PowerArmorRuntime::get().connect();
             rock_interactive_objects::BobbleheadRuntime::get().connect();
             break;
         case F4SE::MessagingInterface::kGameDataReady:
             runtime.onGameDataReady();
             rock_interactive_objects::CryopodRuntime::get().dataReady();
             rock_interactive_objects::WorldInteractionRuntime::get().dataReady();
-            rock_interactive_objects::PowerArmorRuntime::get().dataReady();
             rock_interactive_objects::BobbleheadRuntime::get().dataReady();
             break;
         case F4SE::MessagingInterface::kPreLoadGame:
             rock_interactive_objects::WorldInteractionRuntime::get().invalidate();
-            rock_interactive_objects::PowerArmorRuntime::get().invalidate();
             rock_interactive_objects::CryopodRuntime::get().invalidate();
             rock_interactive_objects::BobbleheadRuntime::get().invalidate();
             runtime.onPreLoadGame();
             break;
         case F4SE::MessagingInterface::kPostLoadGame:
             rock_interactive_objects::WorldInteractionRuntime::get().invalidate();
-            rock_interactive_objects::PowerArmorRuntime::get().invalidate();
             rock_interactive_objects::CryopodRuntime::get().invalidate();
             rock_interactive_objects::BobbleheadRuntime::get().invalidate();
             runtime.onGameSessionReady();
             break;
         case F4SE::MessagingInterface::kNewGame:
             rock_interactive_objects::WorldInteractionRuntime::get().invalidate();
-            rock_interactive_objects::PowerArmorRuntime::get().invalidate();
             rock_interactive_objects::CryopodRuntime::get().invalidate();
             rock_interactive_objects::BobbleheadRuntime::get().invalidate();
-            rock_interactive_objects::PowerArmorRuntime::get().revert();
             rock_interactive_objects::vault_door::revert();
             runtime.onNewGame();
             break;

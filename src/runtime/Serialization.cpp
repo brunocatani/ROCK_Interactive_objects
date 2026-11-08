@@ -1,7 +1,6 @@
 #include "runtime/Serialization.h"
 
 #include "runtime/InteractiveObjectRuntime.h"
-#include "runtime/PowerArmorRuntime.h"
 #include "runtime/VaultDoorState.h"
 #include "support/Logger.h"
 
@@ -38,7 +37,6 @@ namespace rock_interactive_objects::serialization
             try {
                 InteractiveObjectRuntime::get().
                     onSerializationSave(serialization);
-                PowerArmorRuntime::get().save(serialization);
                 vault_door::save(serialization);
             } catch (const std::exception& error) {
                 logger::error(
@@ -54,7 +52,6 @@ namespace rock_interactive_objects::serialization
             const F4SE::SerializationInterface*
                 serialization) noexcept
         {
-            PowerArmorRuntime::get().revert();
             vault_door::revert();
             try {
                 InteractiveObjectRuntime::get().
@@ -76,7 +73,6 @@ namespace rock_interactive_objects::serialization
         void F4SEAPI revertCallback(
             const F4SE::SerializationInterface*) noexcept
         {
-            PowerArmorRuntime::get().revert();
             vault_door::revert();
             try {
                 InteractiveObjectRuntime::get().
