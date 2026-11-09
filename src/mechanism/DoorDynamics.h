@@ -28,6 +28,10 @@ struct Params {
     double step{1. / 240.};         // Integration substep.
 };
 inline constexpr Params kDoor{};
+// A door that should open with little effort (the pre-war front door): the
+// hand's spring follows about three times faster, the force cap is four times
+// higher and hinge friction is a quarter.
+inline constexpr Params kLightDoor{3.5, .9, 2.5, .7, 2800, 1.1, 10, .12, 4, 1. / 240.};
 
 // dX/dp for a point fixed in the part, by central difference on the samples.
 Vec3 jacobian(std::span<const Frame> frames,Vec3 pointInPart,double progress) noexcept;

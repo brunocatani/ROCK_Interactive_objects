@@ -160,6 +160,10 @@ target_compile_options(ROCKInteractiveObjectsRuntimeSupport PRIVATE
 add_library(${PROJECT_NAME} SHARED
   "${SOURCE_DIR}/runtime/BobbleheadRuntime.cpp"
   "${SOURCE_DIR}/runtime/BobbleheadRuntime.h"
+  "${SOURCE_DIR}/runtime/NativeActivation.cpp"
+  "${SOURCE_DIR}/runtime/NativeActivation.h"
+  "${SOURCE_DIR}/runtime/PrewarDoors.cpp"
+  "${SOURCE_DIR}/runtime/PrewarDoors.h"
   "${SOURCE_DIR}/runtime/PrewarPropRuntime.cpp"
   "${SOURCE_DIR}/runtime/PrewarPropRuntime.h"
   "${SOURCE_DIR}/runtime/PresentedHandPoints.cpp"

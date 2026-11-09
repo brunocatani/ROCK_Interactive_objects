@@ -1,5 +1,7 @@
 #include "PrewarPropRuntime.h"
+#include "NativeActivation.h"
 #include "NativeRuntimeGuard.h"
+#include "PrewarDoors.h"
 #include "PresentedHandPoints.h"
 #include "PrewarPropData.h"
 #include "support/Logger.h"
@@ -185,25 +187,6 @@ namespace rock_interactive_objects
 
         std::uint64_t highlightId(std::size_t index) { return kHighlightIdBase | index; }
 
-        // A quest blocks the door for its own script only between these
-        // stages (MQ101: the doorbell until the door opens).
-        bool scriptedWindowOpen(const authored::Affordance& door)
-        {
-            if (!door.scriptedActivation || !door.quest) {
-                return false;
-            }
-            auto* quest = RE::TESForm::GetFormByID<RE::TESQuest>(door.quest);
-            if (!quest) {
-                return false;
-            }
-            static std::uint16_t reported = 0xFFFF;
-            const auto stage = quest->currentStage;
-            if (stage != reported) {
-                reported = stage;
-                logger::info("Pre-war door quest {:06X} stage={}", door.quest, stage);
-            }
-            return stage >= door.fromStage && stage < door.toStage;
-        }
     }
 
     PrewarPropRuntime& PrewarPropRuntime::get() noexcept
@@ -415,6 +398,10 @@ namespace rock_interactive_objects
             const auto side = heldRef[0] == place.ref ? 0 : heldRef[1] == place.ref ? 1 : -1;
             if (side >= 0) {
                 // Held: the hand is free; only the ghost shows where home is.
+                if (p.holder == api::Hand::None) {
+                    // Picking it up counts as activating it, as the button would.
+                    native_activation::activateAsPlayer(place.ref, "picked up");
+                }
                 p.motion = Motion::Loose;
                 p.holder = kSides[side];
                 p.settleSeconds = -1.0f;
@@ -528,7 +515,7 @@ namespace rock_interactive_objects
                     lit = grab_->queryReferenceInteraction(owner, &query, &info) == api::Status::Ok &&
                           (info.flags & needed) == needed && info.baseFormId == door.base &&
                           info.openState == api::grab::NativeOpenState::Closed &&
-                          (!info.activationBlocked || scriptedWindowOpen(door));
+                          (!info.activationBlocked || prewar_doors::scriptedActivationAllowed(door.ref));
                 }
             }
             if (lit) {

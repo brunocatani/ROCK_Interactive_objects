@@ -1,5 +1,5 @@
 #include "WorldInteractionRuntime.h"
-#include "PrewarPropData.h"
+#include "PrewarDoors.h"
 #include "VaultConsoleAction.h"
 #include "VaultDoorState.h"
 #include "WorldProfileData.h"
@@ -56,6 +56,9 @@ bool samePath(std::string_view a,std::string_view b) noexcept {
     for(std::size_t i=0;i<a.size();++i){char c=a[i]=='\\'?'/':a[i];if(c>='A'&&c<='Z')c+=32;if(c!=b[i])return false;}return true;
 }
 using authored_scene::read;using authored_scene::encode;using authored_scene::assign;using authored_scene::find;
+const world::dynamics::Params& doorParams(std::uint32_t ref) noexcept {
+    return prewar_doors::assisted(ref)?world::dynamics::kLightDoor:world::dynamics::kDoor;
+}
 bool allows(RE::TESObjectREFR* ref,const Profile& p) {
     if(!ref||ref->IsDeleted()||ref->IsDisabled())return false;
     auto* model=ref->GetTESModel();if(!model||!model->GetModel()||!samePath(model->GetModel(),p.model))return false;
@@ -262,7 +265,7 @@ void WorldInteractionRuntime::activate(const Target& target,bool open) {
         ownActivation=true;
         const auto result=native_runtime::guardedInvoke([](void* value) noexcept {auto& a=*static_cast<Action*>(value);auto* ref=RE::TESForm::GetFormByID<RE::TESObjectREFR>(a.ref);auto* player=RE::PlayerCharacter::GetSingleton();if(!allows(ref,*a.profile)||reinterpret_cast<std::uintptr_t>(ref->Get3D())!=a.root||!player)return;
             const auto delta=ref->GetPosition()-player->GetPosition();if(delta.x*delta.x+delta.y*delta.y+delta.z*delta.z>a.profile->discoveryRadius*a.profile->discoveryRadius)return;
-            const auto base=REL::Module::get().base();using Blocked=bool(*)(RE::TESObjectREFR*);if(reinterpret_cast<Blocked>(base+0x3F49E0)(ref)&&!prewar::authored::scriptedActivation(a.ref))return;
+            const auto base=REL::Module::get().base();using Blocked=bool(*)(RE::TESObjectREFR*);if(reinterpret_cast<Blocked>(base+0x3F49E0)(ref)&&!prewar_doors::scriptedActivationAllowed(a.ref))return;
             if(ref->GetObjectReference()->Is(RE::ENUM_FORM_ID::kDOOR)){using State=std::uint32_t(*)(RE::TESObjectREFR*);const auto s=reinterpret_cast<State>(base+0x14A5E0)(ref);if(s==(a.open?1u:3u)){a.accepted=true;return;}if(s!=(a.open?3u:1u))return;}
             using Activate=bool(*)(RE::TESObjectREFR*,RE::TESObjectREFR*,RE::TESBoundObject*,std::int32_t,bool,bool,bool);
             a.accepted=reinterpret_cast<Activate>(base+0x3F4A60)(ref,RE::PlayerCharacter::GetSingleton(),nullptr,1,false,false,false);
@@ -343,7 +346,7 @@ void WorldInteractionRuntime::phase(const Context& c) {
         query.referenceFormId=t.ref;api::grab::ReferenceInteraction info{};
         const auto referenceStatus=grab_->queryReferenceInteraction(client_.owner(),&query,&info);
         const bool reusable=t.profile->kind==world::Kind::CoveredButton&&vault_console::repeatReady(t.ref);
-        if(referenceStatus!=api::Status::Ok||(info.activationBlocked&&!reusable&&!prewar::authored::scriptedActivation(t.ref))||info.furnitureInUse){
+        if(referenceStatus!=api::Status::Ok||(info.activationBlocked&&!reusable&&!prewar_doors::scriptedActivationAllowed(t.ref))||info.furnitureInUse){
             if(diagnose)logger::info("World target admission rejected ref={:08X} status={} flags={:X} blocked={} inUse={}",t.ref,static_cast<unsigned>(referenceStatus),info.flags,info.activationBlocked,info.furnitureInUse);
             if(!t.pending||t.profile->kind==world::Kind::Pump){t.manual=false;t.settle={};t.velocity={};}
             continue;
@@ -417,7 +420,7 @@ void WorldInteractionRuntime::phase(const Context& c) {
                 const auto target=palm-ctl.grabOffset;const auto targetVelocity=follow(target);
                 const auto j=world::dynamics::jacobian(ctl.surfaceFrames,ctl.surfacePoint,t.progress[leaf]);
                 inertiaFallback[i][leaf]=(std::max)(1.,mechanism::lengthSquared(j));
-                world::dynamics::addGrab(loads[i][leaf],world::dynamics::kDoor,held,j,target,targetVelocity,t.velocity[leaf],inertiaOf(t,leaf,inertiaFallback[i][leaf]));
+                world::dynamics::addGrab(loads[i][leaf],doorParams(t.ref),held,j,target,targetVelocity,t.velocity[leaf],inertiaOf(t,leaf,inertiaFallback[i][leaf]));
                 moved_|=std::abs(t.progress[leaf]-grabStart_)>.015;
                 if(!publish(h,t,cryo::point(s.frame,held),6,c)){clearHand(h);heldHand_=heldTarget_=-1;ctl.surface=false;}
             }
@@ -437,7 +440,7 @@ void WorldInteractionRuntime::phase(const Context& c) {
                         const auto target=palm-ctl.grabOffset;const auto targetVelocity=follow(target);
                         const auto j=world::dynamics::jacobian(heldProfile.contactFrames,heldProfile.contact,t.progress[leaf]);
                         inertiaFallback[i][leaf]=(std::max)(1.,mechanism::lengthSquared(j));
-                        world::dynamics::addGrab(loads[i][leaf],world::dynamics::kDoor,world::contact(heldProfile,t.progress[leaf]),j,target,targetVelocity,t.velocity[leaf],inertiaOf(t,leaf,inertiaFallback[i][leaf]));
+                        world::dynamics::addGrab(loads[i][leaf],doorParams(t.ref),world::contact(heldProfile,t.progress[leaf]),j,target,targetVelocity,t.velocity[leaf],inertiaOf(t,leaf,inertiaFallback[i][leaf]));
                     }
                     moved_|=std::abs(t.progress[leaf]-grabStart_)>.015;
                 }
@@ -499,7 +502,7 @@ void WorldInteractionRuntime::phase(const Context& c) {
             }
             for(std::size_t i=0;i<targets_.size();++i)for(std::size_t l=0;l<world::kMaxLeaves;++l){const auto& b=best[i][l];if(!b.set)continue;
                 if(inertiaFallback[i][l]<=0)inertiaFallback[i][l]=(std::max)(1.,mechanism::lengthSquared(b.jacobian));
-                world::dynamics::addContact(loads[i][l],world::dynamics::kDoor,b.jacobian,b.inward,b.depth,b.closing,inertiaOf(targets_[i],l,inertiaFallback[i][l]));}
+                world::dynamics::addContact(loads[i][l],doorParams(targets_[i].ref),b.jacobian,b.inward,b.depth,b.closing,inertiaOf(targets_[i],l,inertiaFallback[i][l]));}
         }
     }
     for(std::size_t i=0;i<targets_.size();++i){auto& t=targets_[i];
@@ -519,8 +522,15 @@ void WorldInteractionRuntime::phase(const Context& c) {
             if(progress<info.start){if(!load.driven||load.generalized<=0){velocity=0;continue;}progress=info.start;}
             const double before=velocity;
             world::dynamics::State state{progress,velocity};
-            const auto r=world::dynamics::advance(state,load,world::dynamics::kDoor,inertiaOf(t,l,inertiaFallback[i][l]>0?inertiaFallback[i][l]:1.),info.start,high,dt);
+            const auto r=world::dynamics::advance(state,load,doorParams(t.ref),inertiaOf(t,l,inertiaFallback[i][l]>0?inertiaFallback[i][l]:1.),info.start,high,dt);
             progress=state.progress;velocity=state.velocity;active=true;
+            // An assisted door pulled far enough leaves the hand and finishes
+            // opening on its own at source speed; reaching the open end
+            // activates it natively below, as the button would.
+            if(prewar_doors::assisted(t.ref)&&t.nativeState==3&&progress>=prewar_doors::kAssistOpenAt&&
+               heldTarget_==static_cast<int>(i)&&!t.settle[l]){
+                logger::info("World assisted open ref={:08X} leaf={} progress={:.2f}",t.ref,l,progress);
+                clearHand(heldHand_);control_[heldHand_].surface=false;heldHand_=heldTarget_=-1;t.settle[l]=1;velocity=0;}
             const bool handleHeld=heldTarget_==static_cast<int>(i)&&!control_[heldHand_].surface&&siteLeaf(p,control_[heldHand_].site)==l;
             if(r.hitLow&&before<=0&&!handleHeld){
                 if(heldTarget_==static_cast<int>(i)&&control_[heldHand_].surface&&control_[heldHand_].leaf==l){

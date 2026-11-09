@@ -1,5 +1,6 @@
 #include "SpinnerRuntime.h"
 #include "AuthoredScene.h"
+#include "NativeActivation.h"
 #include "NativeRuntimeGuard.h"
 #include "PresentedHandPoints.h"
 #include "SpinnerProfileData.h"
@@ -448,6 +449,13 @@ namespace rock_interactive_objects
         const auto result = spinner.rotor.step(std::span(capsules).first(contacts.size()),
             std::span(spheres).first(handPointCount_), std::span(previous).first(havePrevious ? handPointCount_ : 0),
             c.deltaSeconds, params_);
+        if (result.touched && !spinner.activated && spinner.profile->activates) {
+            // The first push counts as activating it, as the button would.
+            spinner.activated = true;
+            native_activation::activateAsPlayer(
+                spinner.profile->activates == spin::authored::kActivateSelf ? spinner.ref : spinner.profile->activates,
+                spinner.profile->id.data());
+        }
         if (result.touched && c.frameIndex >= spinner.touchLogFrame) {
             logger::info("Spinner pushed {} ref={:08X} angle={:.2f} speed={:.2f}", spinner.profile->id, spinner.ref,
                 spinner.rotor.angle(), spinner.rotor.speed());

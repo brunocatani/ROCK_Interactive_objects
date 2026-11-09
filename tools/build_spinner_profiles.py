@@ -54,9 +54,19 @@ def main(argv):
             refs.append("{" + text(r["plugin"], "plugin") + f",0x{local:06X}u}}")
         tables.append(f"inline constexpr PlacedReference kReferences{index}[]={{" +
                       ",".join(refs or ['{"",0u}']) + "};")
+        activates = profile.get("activates")
+        if activates is None:
+            activation = "0u"
+        elif activates == "self":
+            activation = "kActivateSelf"
+        else:
+            local = int(activates, 16)
+            if not 0 < local <= 0xFFFFFF:
+                raise SystemExit(f"{profile['id']}: bad activates {activates!r}")
+            activation = f"0x{local:06X}u"
         rows.append("    {" + ",".join([text(profile["id"], "id"), text(profile["model"], "model"),
                                         text(profile["rotor"], "rotor"), f"kContacts{index}",
-                                        f"std::span(kReferences{index}).first({len(refs)})"]) + "},")
+                                        f"std::span(kReferences{index}).first({len(refs)})", activation]) + "},")
     header = "\n".join([
         "// Generated from data/spinner-profiles.json by tools/build_spinner_profiles.py; regenerate through CMake.",
         "#pragma once",
@@ -67,7 +77,10 @@ def main(argv):
         "namespace rock_interactive_objects::spin::authored {",
         "struct ContactShape { std::string_view node; Capsule capsule; };",
         "struct PlacedReference { std::string_view plugin; std::uint32_t localFormId; };",
-        "struct Profile { std::string_view id; std::string_view model; std::string_view rotor; std::span<const ContactShape> contacts; std::span<const PlacedReference> references; };",
+        "// activates: a Fallout4.esm reference the first push of a bound spinner activates",
+        "// as the activate button would (0 none, kActivateSelf the spinner's own reference).",
+        "inline constexpr std::uint32_t kActivateSelf = 0xFFFFFFFFu;",
+        "struct Profile { std::string_view id; std::string_view model; std::string_view rotor; std::span<const ContactShape> contacts; std::span<const PlacedReference> references; std::uint32_t activates; };",
         *tables,
         "inline constexpr Profile profiles[]={",
         *rows,

@@ -60,6 +60,7 @@ namespace rock_interactive_objects
             cryo::Frame written{};
             bool turned{};          // the node holds a spin this runtime wrote
             bool bound{};
+            bool activated{};       // the first push activated profile->activates
             std::uint64_t touchLogFrame{};
             std::uint64_t limitLogFrame{};
         };

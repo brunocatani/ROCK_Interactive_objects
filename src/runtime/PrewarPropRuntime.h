@@ -21,6 +21,8 @@ namespace rock_interactive_objects
      *   kWakeMargin of its bound; then the engine's recursive SetMotion (the
      *   call ROCK makes when it prepares a grab) makes it dynamic, and ROCK
      *   grabs it as a loose object with its loose twin's built-in pose.
+     * - Picking up: counts as activating the prop, as the activate button
+     *   would (its MQ101 comment or stage), unless the quest blocked it.
      * - Carrying: while held, ROCK glows a copy of the prop at its home pose
      *   (Storage ghost highlight) as a hint; the hand stays free.
      * - Setting down: let go within kSettleRadius of home, the prop glides

@@ -1,5 +1,5 @@
 {
- "rule": "A spinner is a part that turns about its own z axis when fingers push it (the pre-war crib mobile and globe). The game has no collision for these parts, and real Havok collision would stop the hand before it could push, so the runtime tests finger spheres against capsules authored here, each in the frame of the node it rides on. The vanilla animation may move those nodes; the runtime reads their live transforms every frame. A contact whose ends both lie on the axis is a ball (the globe): fingers turn it by friction, not by pushing (see spin::Rotor).",
+ "rule": "A spinner is a part that turns about its own z axis when fingers push it (the pre-war crib mobile and globe). The game has no collision for these parts, and real Havok collision would stop the hand before it could push, so the runtime tests finger spheres against capsules authored here, each in the frame of the node it rides on. The vanilla animation may move those nodes; the runtime reads their live transforms every frame. A contact whose ends both lie on the axis is a ball (the globe): fingers turn it by friction, not by pushing (see spin::Rotor). A profile's activates names the reference whose activation the first push triggers, as the activate button would (unless the quest blocked it).",
  "profiles": [
   {
    "id": "prewar-crib-mobile",
@@ -138,7 +138,9 @@
      ],
      "radius": 2.432
     }
-   ]
+   ],
+   "activates": "0x0BDAE4",
+   "activatesNote": "MQ101CribMobileActivator: its MQ101 alias script plays the crib's mobile animation and lullaby on activation, then blocks itself."
   },
   {
    "id": "prewar-globe",
@@ -166,7 +168,8 @@
      "radius": 11.5
     }
    ],
-   "note": "tools/build_globe.py splits the ball under RIO_GlobeBall (z = the 25-degree hub axis); the ball's fitted radius is 11.39-11.52 units."
+   "note": "tools/build_globe.py splits the ball under RIO_GlobeBall (z = the 25-degree hub axis); the ball's fitted radius is 11.39-11.52 units.",
+   "activates": "self"
   }
  ]
 }
