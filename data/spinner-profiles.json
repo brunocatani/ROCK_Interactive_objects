@@ -1,5 +1,5 @@
 {
- "rule": "A spinner is a part that turns about its own z axis when fingers push it (the pre-war crib mobile). The game has no collision for these parts, and real Havok collision would stop the hand before it could push, so the runtime tests finger spheres against capsules authored here, each in the frame of the node it rides on. The vanilla animation may move those nodes; the runtime reads their live transforms every frame.",
+ "rule": "A spinner is a part that turns about its own z axis when fingers push it (the pre-war crib mobile and globe). The game has no collision for these parts, and real Havok collision would stop the hand before it could push, so the runtime tests finger spheres against capsules authored here, each in the frame of the node it rides on. The vanilla animation may move those nodes; the runtime reads their live transforms every frame. A contact whose ends both lie on the axis is a ball (the globe): fingers turn it by friction, not by pushing (see spin::Rotor).",
  "profiles": [
   {
    "id": "prewar-crib-mobile",
@@ -139,6 +139,34 @@
      "radius": 2.432
     }
    ]
+  },
+  {
+   "id": "prewar-globe",
+   "model": "SetDressing\\PlayerHouse\\PlayerHouse_Globe_01.nif",
+   "rotor": "RIO_GlobeBall",
+   "references": [
+    {
+     "plugin": "Fallout4.esm",
+     "id": "0x000CC1A5"
+    }
+   ],
+   "contacts": [
+    {
+     "node": "RIO_GlobeBall",
+     "a": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "b": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "radius": 11.5
+    }
+   ],
+   "note": "tools/build_globe.py splits the ball under RIO_GlobeBall (z = the 25-degree hub axis); the ball's fitted radius is 11.39-11.52 units."
   }
  ]
 }

@@ -20,6 +20,12 @@ namespace rock_interactive_objects::spin
      * speed from the angle change, so a released flick keeps spinning and a
      * finger held in the way stops it. Free spin slows by bearing friction,
      * linear and quadratic air drag.
+     *
+     * A ball on the axis (a contact capsule whose ends both lie on the axis:
+     * the globe) cannot be pushed out of the way, since turning it never
+     * clears a finger. It is turned by friction instead: a finger on its
+     * surface drags it toward the finger's own angular speed about the axis,
+     * so a swipe spins it and a finger held still on it stops it.
      */
     struct Params
     {
@@ -35,6 +41,14 @@ namespace rock_interactive_objects::spin
         double maxContactStep{ 1.5707963267948966 };
         int iterations{ 4 };
         double maxSubstep{ 1.0 / 240.0 };
+        // Ball friction: a capsule within ballAxisTolerance of the axis at
+        // both ends is a ball. A finger within dragSkin of its surface pulls
+        // the spin toward its own angular speed at dragCoupling (1/s); a
+        // finger speed above maxDragSpeed (rad/s) is a tracking jump.
+        double ballAxisTolerance{ 0.5 };
+        double dragSkin{ 2.0 };
+        double dragCoupling{ 40.0 };
+        double maxDragSpeed{ 25.0 };
     };
 
     // Rest-frame segment with radius.
@@ -65,9 +79,12 @@ namespace rock_interactive_objects::spin
     class Rotor
     {
     public:
+        // previous: the same finger spheres one frame earlier in this rest
+        // frame (same order and count), or empty when there is no such frame.
         [[nodiscard]] Result step(
             std::span<const Capsule> capsules,
             std::span<const Sphere> contacts,
+            std::span<const Sphere> previous,
             double deltaSeconds,
             const Params& params) noexcept;
         void reset() noexcept { *this = {}; }

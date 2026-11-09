@@ -91,6 +91,12 @@ namespace rock_interactive_objects
         std::array<Spinner, kMaxSpinners> spinners_{};
         std::array<spin::Sphere, 32> handPoints_{};
         std::size_t handPointCount_{};
+        // The previous frame's points (world), for finger speeds on a ball;
+        // valid only when collected on the frame right before this one.
+        std::array<spin::Sphere, 32> previousHandPoints_{};
+        std::size_t previousHandPointCount_{};
+        bool previousHandPointsValid_{};
+        std::uint64_t handFrame_{};
         std::uint32_t cell_{};
         std::size_t scanCursor_{};
         double scanDelay_{};

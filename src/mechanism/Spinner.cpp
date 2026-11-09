@@ -47,6 +47,50 @@ namespace rock_interactive_objects::spin
             }
             return depth / lever;
         }
+
+        bool isBall(const Capsule& capsule, const Params& params) noexcept
+        {
+            return std::hypot(capsule.a.x, capsule.a.y) <= params.ballAxisTolerance &&
+                   std::hypot(capsule.b.x, capsule.b.y) <= params.ballAxisTolerance;
+        }
+
+        // Mean angular speed about z of the fingers on a ball's surface;
+        // false when none touches one.
+        bool fingerSpin(std::span<const Capsule> capsules, std::span<const Sphere> contacts,
+            std::span<const Sphere> previous, double dt, const Params& params, double& spin) noexcept
+        {
+            if (previous.size() != contacts.size()) {
+                return false;
+            }
+            double sum = 0.0;
+            int count = 0;
+            for (std::size_t i = 0; i < contacts.size(); ++i) {
+                const Vec3& p = contacts[i].centre;
+                const double radial2 = p.x * p.x + p.y * p.y;
+                if (radial2 <= mechanism::kMathEpsilon) {
+                    continue;
+                }
+                for (const auto& capsule : capsules) {
+                    if (!isBall(capsule, params)) {
+                        continue;
+                    }
+                    const double distance = length(closestOnSegment(capsule.a, capsule.b, p) - p);
+                    if (distance > capsule.radius + contacts[i].radius + params.dragSkin) {
+                        continue;
+                    }
+                    const Vec3 v = (p - previous[i].centre) / dt;
+                    const double w = (p.x * v.y - p.y * v.x) / radial2;
+                    sum += std::clamp(w, -params.maxDragSpeed, params.maxDragSpeed);
+                    ++count;
+                    break;
+                }
+            }
+            if (!count) {
+                return false;
+            }
+            spin = sum / count;
+            return true;
+        }
     }
 
     Vec3 turn(const Vec3& point, double angle) noexcept
@@ -59,6 +103,7 @@ namespace rock_interactive_objects::spin
     Result Rotor::step(
         std::span<const Capsule> capsules,
         std::span<const Sphere> contacts,
+        std::span<const Sphere> previous,
         double deltaSeconds,
         const Params& params) noexcept
     {
@@ -73,6 +118,11 @@ namespace rock_interactive_objects::spin
         // Free spin first, so a finger held in the path takes the motion back.
         double angle = angle_;
         double speed = speed_;
+        double dragged = 0.0;
+        if (fingerSpin(capsules, contacts, previous, dt, params, dragged)) {
+            speed += (dragged - speed) * (1.0 - std::exp(-params.dragCoupling * dt));
+            result.touched = true;
+        }
         const int substeps = std::max(1, static_cast<int>(std::ceil(dt / params.maxSubstep)));
         const double h = dt / substeps;
         for (int i = 0; i < substeps && speed != 0.0; ++i) {

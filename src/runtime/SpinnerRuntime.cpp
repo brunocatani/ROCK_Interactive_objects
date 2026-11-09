@@ -377,6 +377,10 @@ namespace rock_interactive_objects
 
     void SpinnerRuntime::collectHands(const Context& c)
     {
+        previousHandPointsValid_ = handFrame_ + 1 == c.frameIndex;
+        previousHandPoints_ = handPoints_;
+        previousHandPointCount_ = handPointCount_;
+        handFrame_ = c.frameIndex;
         handPointCount_ = 0;
         for (const auto side : kSides) {
             api::grab::HandInteractionState state{};
@@ -436,8 +440,14 @@ namespace rock_interactive_objects
             spheres[i] = { cryo::localPoint(rest, handPoints_[i].centre), handPoints_[i].radius / rest.scale };
         }
 
+        std::array<spin::Sphere, 32> previous{};
+        const bool havePrevious = previousHandPointsValid_ && previousHandPointCount_ == handPointCount_;
+        for (std::size_t i = 0; havePrevious && i < handPointCount_; ++i) {
+            previous[i] = { cryo::localPoint(rest, previousHandPoints_[i].centre), previousHandPoints_[i].radius / rest.scale };
+        }
         const auto result = spinner.rotor.step(std::span(capsules).first(contacts.size()),
-            std::span(spheres).first(handPointCount_), c.deltaSeconds, params_);
+            std::span(spheres).first(handPointCount_), std::span(previous).first(havePrevious ? handPointCount_ : 0),
+            c.deltaSeconds, params_);
         if (result.touched && c.frameIndex >= spinner.touchLogFrame) {
             logger::info("Spinner pushed {} ref={:08X} angle={:.2f} speed={:.2f}", spinner.profile->id, spinner.ref,
                 spinner.rotor.angle(), spinner.rotor.speed());
