@@ -1,0 +1,144 @@
+{
+ "rule": "A spinner is a part that turns about its own z axis when fingers push it (the pre-war crib mobile). The game has no collision for these parts, and real Havok collision would stop the hand before it could push, so the runtime tests finger spheres against capsules authored here, each in the frame of the node it rides on. The vanilla animation may move those nodes; the runtime reads their live transforms every frame.",
+ "profiles": [
+  {
+   "id": "prewar-crib-mobile",
+   "model": "SetDressing\\PlayerHouse\\PlayerHouse_Crib01.nif",
+   "rotor": "Object011",
+   "references": [
+    {
+     "plugin": "Fallout4.esm",
+     "id": "0x000518D4"
+    }
+   ],
+   "contacts": [
+    {
+     "node": "Object011",
+     "a": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "b": [
+      -8.14,
+      20.641,
+      -7.389
+     ],
+     "radius": 1.697
+    },
+    {
+     "node": "Object011",
+     "a": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "b": [
+      -14.178,
+      -16.619,
+      -8.363
+     ],
+     "radius": 1.682
+    },
+    {
+     "node": "Object011",
+     "a": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "b": [
+      21.59,
+      -3.771,
+      -8.038
+     ],
+     "radius": 1.709
+    },
+    {
+     "node": "Object017",
+     "a": [
+      -0.027,
+      -0.021,
+      -3.327
+     ],
+     "b": [
+      -0.009,
+      -0.01,
+      -0.487
+     ],
+     "radius": 0.5
+    },
+    {
+     "node": "Object014",
+     "a": [
+      0.004,
+      -0.013,
+      -0.487
+     ],
+     "b": [
+      0.004,
+      -0.034,
+      -3.327
+     ],
+     "radius": 0.5
+    },
+    {
+     "node": "Object018",
+     "a": [
+      0.014,
+      0.0,
+      -0.487
+     ],
+     "b": [
+      0.034,
+      -0.004,
+      -3.327
+     ],
+     "radius": 0.5
+    },
+    {
+     "node": "Object016",
+     "a": [
+      -1.628,
+      -3.361,
+      -0.955
+     ],
+     "b": [
+      2.347,
+      5.413,
+      -2.485
+     ],
+     "radius": 2.432
+    },
+    {
+     "node": "Object015",
+     "a": [
+      1.897,
+      -3.254,
+      -0.817
+     ],
+     "b": [
+      -3.591,
+      4.602,
+      -2.631
+     ],
+     "radius": 2.433
+    },
+    {
+     "node": "Object019",
+     "a": [
+      3.485,
+      1.201,
+      -1.123
+     ],
+     "b": [
+      -5.438,
+      -2.597,
+      -2.167
+     ],
+     "radius": 2.432
+    }
+   ]
+  }
+ ]
+}

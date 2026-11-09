@@ -71,9 +71,15 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
 execute_process(COMMAND "${Python3_EXECUTABLE}" "${ROOT_DIR}/tools/build_world_profiles.py"
   "${ROOT_DIR}/data/world-profiles.json" "${BUILD_DIR}/include/WorldProfileData.h"
   COMMAND_ERROR_IS_FATAL ANY)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+  "${ROOT_DIR}/data/spinner-profiles.json" "${ROOT_DIR}/tools/build_spinner_profiles.py")
+execute_process(COMMAND "${Python3_EXECUTABLE}" "${ROOT_DIR}/tools/build_spinner_profiles.py"
+  "${ROOT_DIR}/data/spinner-profiles.json" "${BUILD_DIR}/include/SpinnerProfileData.h"
+  COMMAND_ERROR_IS_FATAL ANY)
 
 set(CORE_HEADERS
   "${SOURCE_DIR}/mechanism/BobbleheadSpring.h"
+  "${SOURCE_DIR}/mechanism/Spinner.h"
   "${SOURCE_DIR}/mechanism/WorldControl.h"
   "${SOURCE_DIR}/mechanism/DoorDynamics.h"
   "${SOURCE_DIR}/mechanism/CryopodControl.h"
@@ -93,6 +99,7 @@ set(CORE_HEADERS
 )
 set(CORE_SOURCES
   "${SOURCE_DIR}/mechanism/BobbleheadSpring.cpp"
+  "${SOURCE_DIR}/mechanism/Spinner.cpp"
   "${SOURCE_DIR}/mechanism/WorldControl.cpp"
   "${SOURCE_DIR}/mechanism/DoorDynamics.cpp"
   "${SOURCE_DIR}/mechanism/CryopodControl.cpp"
@@ -148,6 +155,12 @@ target_compile_options(ROCKInteractiveObjectsRuntimeSupport PRIVATE
 add_library(${PROJECT_NAME} SHARED
   "${SOURCE_DIR}/runtime/BobbleheadRuntime.cpp"
   "${SOURCE_DIR}/runtime/BobbleheadRuntime.h"
+  "${SOURCE_DIR}/runtime/LooseActivatorRuntime.cpp"
+  "${SOURCE_DIR}/runtime/LooseActivatorRuntime.h"
+  "${SOURCE_DIR}/runtime/PresentedHandPoints.cpp"
+  "${SOURCE_DIR}/runtime/PresentedHandPoints.h"
+  "${SOURCE_DIR}/runtime/SpinnerRuntime.cpp"
+  "${SOURCE_DIR}/runtime/SpinnerRuntime.h"
   "${SOURCE_DIR}/runtime/AuthoredScene.cpp"
   "${SOURCE_DIR}/runtime/AuthoredScene.h"
   "${SOURCE_DIR}/runtime/VaultConsoleAction.cpp"

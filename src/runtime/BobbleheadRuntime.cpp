@@ -1,6 +1,7 @@
 #include "BobbleheadRuntime.h"
 #include "AuthoredScene.h"
 #include "NativeRuntimeGuard.h"
+#include "PresentedHandPoints.h"
 #include "support/Logger.h"
 #include <Windows.h>
 #include <algorithm>
@@ -36,8 +37,6 @@ namespace rock_interactive_objects
         // The stored bound sphere encloses the head's corners; the contact
         // sphere sits inside it so a fingertip meets the visible surface.
         constexpr double kContactBoundFraction = 0.8;
-        constexpr double kFingerRadius = 0.8;
-        constexpr double kPalmRadius = 2.2;
         constexpr std::uint32_t kMaxBindAttempts = 90;
         // FO4VR NiNode::GetObjectByName (children walk) and the two accepted
         // UpdateWorldData implementations, verified by authored_scene::ready.
@@ -349,47 +348,11 @@ namespace rock_interactive_objects
                     out.heldRef = state.targetFormId;
                 }
             }
-            api::hands::PresentedHandPose pose{};
-            constexpr auto needed = static_cast<std::uint32_t>(api::hands::PresentedHandPoseFlag::Valid) |
-                                    static_cast<std::uint32_t>(api::hands::PresentedHandPoseFlag::HandWorldValid) |
-                                    static_cast<std::uint32_t>(api::hands::PresentedHandPoseFlag::FingerLocalsValid);
-            if (hands_->getPresentedHandPose(client_.owner(), kSides[h], &pose) != api::Status::Ok || !current(pose, c) ||
-                (pose.flags & needed) != needed || pose.fingerLocalTransformMask != 0x7FFF) {
-                continue;
-            }
-            const auto wrist = authored_scene::read(pose.handWorld);
-            if (!wrist) {
-                continue;
-            }
             // The presented pose is what the player sees, so pushes line up
-            // with the rendered fingers. Fingertips sit 2 units along the
-            // distal joint's axis, as the world-interaction presses use.
-            Vec3 knuckles{};
-            for (int f = 0; f < 5; ++f) {
-                Frame joint = *wrist;
-                bool ok = true;
-                for (int j = 0; j < 3; ++j) {
-                    const auto local = authored_scene::read(pose.fingerLocalTransforms[f * 3 + j]);
-                    if (!local) {
-                        ok = false;
-                        break;
-                    }
-                    joint = cryo::compose(joint, *local);
-                    if (j == 0 && f > 0) {
-                        knuckles = knuckles + joint.position;
-                    }
-                    if (j > 0) {
-                        out.points[out.count++] = { joint.position, kFingerRadius * wrist->scale };
-                    }
-                }
-                if (!ok) {
-                    out.count = 0;
-                    break;
-                }
-                out.points[out.count++] = { cryo::point(joint, { 2, 0, 0 }), kFingerRadius * wrist->scale };
-            }
-            if (out.count) {
-                out.points[out.count++] = { (wrist->position + knuckles / 4.0) * 0.5, kPalmRadius * wrist->scale };
+            // with the rendered fingers.
+            const auto points = presented_hand::collect(*hands_, client_.owner(), kSides[h], c);
+            for (std::size_t i = 0; i < points.count; ++i) {
+                out.points[out.count++] = { points.points[i].centre, points.points[i].radius };
             }
         }
     }
