@@ -22,12 +22,12 @@ namespace rock_interactive_objects
      *   call ROCK makes when it prepares a grab) makes it dynamic, and ROCK
      *   grabs it as a loose object with its loose twin's built-in pose.
      * - Carrying: while held, ROCK glows a copy of the prop at its home pose
-     *   (Storage ghost highlight). Within kSeatRadius of home, ROCK's held
-     *   target seats the prop on that pose in the hand.
-     * - Setting down: released while seated, the prop is frozen there
-     *   (keyframed again): it is back home. Released elsewhere it stays a
-     *   loose physical object and can be carried home later. A woken prop left
-     *   untouched at home freezes again once no hand is near.
+     *   (Storage ghost highlight) as a hint; the hand stays free.
+     * - Setting down: let go within kSettleRadius of home, the prop glides
+     *   onto it (ROCK's released-object drive) and is frozen there (keyframed
+     *   again): it is back home. Let go elsewhere it stays a loose physical
+     *   object and can be carried home later. A woken prop left untouched at
+     *   home freezes again once no hand is near.
      *
      * - Doors: the front door blinks (pulsing Storage highlight) while the
      *   player is near, the door is closed, its activation is allowed and no
@@ -41,7 +41,7 @@ namespace rock_interactive_objects
      * Scope: the pre-war worldspace (SanctuaryHillsWorld) only; outside it
      * nothing is touched. Activation still works, and ROCK never stashes an
      * activator. Ownership: the motion type of the props' loaded 3D, this
-     * owner's Storage highlights and held targets. A new 3D comes back
+     * owner's Storage highlights and released-object drives. A new 3D comes back
      * keyframed from the engine. Thread: ROCK's game-thread phase callback;
      * invalidate() only bumps an atomic epoch.
      */
@@ -66,8 +66,7 @@ namespace rock_interactive_objects
             std::uintptr_t root{};      // Identity of the loaded 3D; never dereferenced.
             Motion motion{ Motion::Fixed };
             rock::api::Hand holder{ rock::api::Hand::None };
-            bool seated{};
-            bool targetSet{};
+            float settleSeconds{ -1.0f };  // >= 0 while gliding home
             float idleSeconds{};
         };
 

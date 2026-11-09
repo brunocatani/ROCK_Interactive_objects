@@ -36,10 +36,15 @@ namespace rock_interactive_objects
         constexpr float kWakeMargin = 40.0f;
         constexpr float kSleepMargin = 55.0f;
         constexpr float kIdleFreezeSeconds = 1.0f;
-        // A held prop within kSeatRadius of home is seated on it (left again
-        // beyond kSeatRadius * kSeatHysteresis).
-        constexpr float kSeatRadius = 14.0f;
-        constexpr float kSeatHysteresis = 1.3f;
+        // A prop let go within kSettleRadius of home glides onto it (ROCK
+        // drives its bodies with time constant kSettleApproach) and is frozen
+        // there once within kSettledDistance and kSettledAngle. A glide that
+        // has not arrived after kSettleTimeout seconds lets the prop go.
+        constexpr float kSettleRadius = 20.0f;
+        constexpr float kSettleApproach = 0.12f;
+        constexpr float kSettledDistance = 0.3f;
+        constexpr float kSettledAngle = 0.02f;
+        constexpr float kSettleTimeout = 1.5f;
         constexpr float kAtHomeDistance = 1.5f;
         constexpr float kAtHomeRotation = 0.05f;   // Frobenius norm of the rotation difference
         constexpr float kAuthoredTolerance = 1.0f;  // census positions carry one decimal
@@ -268,21 +273,18 @@ namespace rock_interactive_objects
     }
 
     // Leaving the pre-war worldspace: release this owner's highlights and
-    // held targets; the props' 3D unloads with the worldspace. Homes stay.
+    // glides; the props' 3D unloads with the worldspace. Homes stay.
     void PrewarPropRuntime::leave() noexcept
     {
         for (std::size_t i = 0; i < kPlacementCount; ++i) {
             auto& p = props_[i];
-            if (p.holder != api::Hand::None && storage_ && grab_) {
+            if (p.holder != api::Hand::None && storage_) {
                 (void)storage_->clearHighlight(client_.owner(), highlightId(i));
-                if (p.targetSet) {
-                    (void)grab_->clearHeldObjectTarget(client_.owner(), p.holder);
-                }
             }
             p.root = 0;
             p.motion = Motion::Fixed;
             p.holder = api::Hand::None;
-            p.seated = p.targetSet = false;
+            p.settleSeconds = -1.0f;
             p.idleSeconds = 0;
         }
         for (std::size_t d = 0; d < std::size(authored::kAffordances); ++d) {
@@ -345,14 +347,12 @@ namespace rock_interactive_objects
         }
         constexpr std::array kSides{ api::Hand::Right, api::Hand::Left };
         std::array<std::uint32_t, 2> heldRef{};
-        std::array<std::uint64_t, 2> grip{};
         std::array<presented_hand::Points, 2> points{};
         for (std::size_t h = 0; h < 2; ++h) {
             api::grab::HandInteractionState state{};
             if (grab_->getHandInteractionState(owner, kSides[h], &state) == api::Status::Ok &&
                 state.phase == api::grab::HandInteractionPhase::Holding) {
                 heldRef[h] = state.targetFormId;
-                grip[h] = state.gripSequence;
             }
             points[h] = presented_hand::collect(*hands_, owner, kSides[h], c);
         }
@@ -375,7 +375,7 @@ namespace rock_interactive_objects
                 p.root = rootId;
                 p.motion = Motion::Fixed;
                 p.holder = api::Hand::None;
-                p.seated = p.targetSet = false;
+                p.settleSeconds = -1.0f;
                 p.idleSeconds = 0;
                 const float dx = ref->data.location.x - place.pos[0], dy = ref->data.location.y - place.pos[1],
                             dz = ref->data.location.z - place.pos[2];
@@ -414,53 +414,57 @@ namespace rock_interactive_objects
 
             const auto side = heldRef[0] == place.ref ? 0 : heldRef[1] == place.ref ? 1 : -1;
             if (side >= 0) {
+                // Held: the hand is free; only the ghost shows where home is.
                 p.motion = Motion::Loose;
-                if (p.holder != api::Hand::None && p.holder != kSides[side] && p.targetSet) {
-                    (void)grab_->clearHeldObjectTarget(owner, p.holder);
-                    p.targetSet = false;
-                }
                 p.holder = kSides[side];
-                if (!p.haveHome) {
-                    continue;
+                p.settleSeconds = -1.0f;
+                if (p.haveHome) {
+                    api::storage::Highlight ghost{};
+                    ghost.highlightId = highlightId(i);
+                    ghost.reference = { place.ref, 0, sample.worldGeneration, sample.skeletonGeneration, sample.providerGeneration };
+                    ghost.expectedBase = place.base;
+                    ghost.flags = static_cast<std::uint32_t>(api::storage::HighlightFlag::Ghost);
+                    ghost.ghostWorld = toApi(p.home);
+                    (void)storage_->setHighlight(owner, &ghost);
                 }
-                api::storage::Highlight ghost{};
-                ghost.highlightId = highlightId(i);
-                ghost.reference = { place.ref, 0, sample.worldGeneration, sample.skeletonGeneration, sample.providerGeneration };
-                ghost.expectedBase = place.base;
-                ghost.flags = static_cast<std::uint32_t>(api::storage::HighlightFlag::Ghost);
-                ghost.ghostWorld = toApi(p.home);
-                (void)storage_->setHighlight(owner, &ghost);
-                const float reach = p.seated ? kSeatRadius * kSeatHysteresis : kSeatRadius;
-                bool seated = distance(root->world.translate, p.home) <= reach;
-                if (seated) {
-                    api::grab::HeldObjectTarget target{};
-                    target.hand = p.holder;
-                    target.referenceFormId = place.ref;
-                    target.rootWorld = toApi(p.home);
-                    target.sample = sample;
-                    target.gripSequence = grip[side];
-                    seated = grab_->setHeldObjectTarget(owner, &target) == api::Status::Ok;
-                    p.targetSet = seated;
-                } else if (p.targetSet) {
-                    (void)grab_->clearHeldObjectTarget(owner, p.holder);
-                    p.targetSet = false;
-                }
-                p.seated = seated;
                 continue;
             }
 
             if (p.holder != api::Hand::None) {
-                // Released this frame.
+                // Let go this frame: near home it glides there.
                 (void)storage_->clearHighlight(owner, highlightId(i));
-                if (p.targetSet) {
-                    (void)grab_->clearHeldObjectTarget(owner, p.holder);
-                }
-                if (p.seated && setMotion(place.ref, rootId, kMotionKeyframed, "set down at home")) {
-                    p.motion = Motion::Fixed;
-                }
                 p.holder = api::Hand::None;
-                p.seated = p.targetSet = false;
                 p.idleSeconds = 0;
+                if (p.haveHome && distance(root->world.translate, p.home) <= kSettleRadius) {
+                    p.settleSeconds = 0.0f;
+                    logger::info("Pre-war prop ref={:08X} let go {:.1f} units from home; gliding there", place.ref,
+                        distance(root->world.translate, p.home));
+                }
+            }
+
+            if (p.settleSeconds >= 0.0f) {
+                api::grab::ReleasedObjectDrive drive{};
+                drive.reference = { place.ref, 0, sample.worldGeneration, sample.skeletonGeneration, sample.providerGeneration };
+                drive.expectedBase = place.base;
+                drive.approachSeconds = kSettleApproach;
+                drive.rootWorld = toApi(p.home);
+                api::grab::ReleasedObjectProgress progress{};
+                const auto status = grab_->driveReleasedObject(owner, &drive, &progress);
+                p.settleSeconds += dt;
+                const bool arrived = status == api::Status::Ok && progress.distanceGame <= kSettledDistance &&
+                                     progress.angleRadians <= kSettledAngle;
+                if (arrived) {
+                    if (setMotion(place.ref, rootId, kMotionKeyframed, "settled at home")) {
+                        p.motion = Motion::Fixed;
+                    }
+                    p.settleSeconds = -1.0f;
+                } else if ((status != api::Status::Ok && status != api::Status::Busy) ||
+                           p.settleSeconds >= kSettleTimeout) {
+                    // Busy: the hand is still finishing its release; keep trying.
+                    logger::info("Pre-war prop ref={:08X} glide ended without arriving: status={} distance={:.2f} angle={:.3f}",
+                        place.ref, static_cast<unsigned>(status), progress.distanceGame, progress.angleRadians);
+                    p.settleSeconds = -1.0f;
+                }
                 continue;
             }
 
