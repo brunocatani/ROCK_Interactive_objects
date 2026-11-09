@@ -1,0 +1,2573 @@
+{
+ "rule": "Pre-war house activators that are loose props. Interactive Objects makes them dynamic in the pre-war worldspace (SanctuaryHillsWorld) only; ROCK grabs them with poseSource's built-in pose (Offset Maker pose copies). Each mesh carries dynamic clutter collision (layer 4 or 10), either shared with the loose record named by poseSource or read from its physics payload.",
+ "worldspace": {
+  "plugin": "Fallout4.esm",
+  "id": "0x000A7FF4",
+  "edid": "SanctuaryHillsWorld"
+ },
+ "props": [
+  {
+   "base": "0x000AA769",
+   "edid": "MQ101CoffeeCup",
+   "model": "SetDressing\\Kitchen\\PrewarCoffeeCup02.nif",
+   "poseSource": "Fallout4.esm_000211C4",
+   "placements": [
+    {
+     "ref": "0x000AA76A",
+     "pos": [
+      -80188.4,
+      91364.1,
+      7930.7
+     ],
+     "rot": [
+      0.0,
+      -0.0,
+      3.9
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x000F4A69",
+   "edid": "SanctACT_AbraxoClean",
+   "model": "Props\\Abraxo_Clean.nif",
+   "poseSource": "Fallout4.esm_000E3760",
+   "placements": [
+    {
+     "ref": "0x000B0DE4",
+     "pos": [
+      -80748.1,
+      91228.5,
+      7920.5
+     ],
+     "rot": [
+      1.1019,
+      0.4847,
+      4.4798
+     ]
+    },
+    {
+     "ref": "0x000DC8F3",
+     "pos": [
+      -80772.0,
+      91257.5,
+      7952.7
+     ],
+     "rot": [
+      0.0019,
+      0.006,
+      0.3
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x000B104C",
+   "edid": "SanctACT_AlarmClock",
+   "model": "SetDressing\\AlarmClock\\AlarmClock.nif",
+   "poseSource": "Fallout4.esm_001C9E92",
+   "placements": [
+    {
+     "ref": "0x000B104F",
+     "pos": [
+      -80758.2,
+      90709.2,
+      7912.8
+     ],
+     "rot": [
+      0.0,
+      -0.0,
+      5.1992
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x000F4A6A",
+   "edid": "SanctACT_AshtrayClean",
+   "model": "Props\\Cigar\\AshTray_Clean.nif",
+   "poseSource": "Fallout4.esm_0008E371",
+   "placements": [
+    {
+     "ref": "0x000AE9D4",
+     "pos": [
+      -79952.1,
+      91036.4,
+      7885.3
+     ],
+     "rot": [
+      -0.0029,
+      0.0031,
+      5.5834
+     ]
+    },
+    {
+     "ref": "0x000B1D65",
+     "pos": [
+      -80519.9,
+      91353.0,
+      7930.9
+     ],
+     "rot": [
+      -0.0029,
+      0.0031,
+      5.5834
+     ]
+    },
+    {
+     "ref": "0x000D8F5D",
+     "pos": [
+      -89615.6,
+      94258.6,
+      8720.8
+     ],
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x001A62D6",
+   "edid": "SanctACT_BabyBook01",
+   "model": "SetDressing\\PlayerHouse\\PlayerHouse_BabyBook01.nif",
+   "poseSource": null,
+   "placements": [
+    {
+     "ref": "0x001A6109",
+     "pos": [
+      -80910.5,
+      91160.0,
+      7922.0
+     ],
+     "rot": [
+      0.0,
+      -0.0,
+      6.0832
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x000F4A6B",
+   "edid": "SanctACT_BabyBottleClean01empty",
+   "model": "SetDressing\\BabyBottle\\BabyBottleClean01empty.nif",
+   "poseSource": null,
+   "placements": [
+    {
+     "ref": "0x000C9A37",
+     "pos": [
+      -80302.4,
+      91645.1,
+      7933.4
+     ],
+     "rot": [
+      -1.5702,
+      -0.2335,
+      0.002
+     ]
+    },
+    {
+     "ref": "0x000C9A38",
+     "pos": [
+      -80294.1,
+      91647.0,
+      7933.4
+     ],
+     "rot": [
+      1.4042,
+      -1.5659,
+      3.3096
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x000F4A6D",
+   "edid": "SanctACT_BabyBottleClean02milk",
+   "model": "SetDressing\\BabyBottle\\BabyBottleClean02milk.nif",
+   "poseSource": null,
+   "placements": [
+    {
+     "ref": "0x000C9A3C",
+     "pos": [
+      -80313.7,
+      91628.7,
+      7930.7
+     ],
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x000F4A6E",
+   "edid": "SanctACT_BabyRattleClean01",
+   "model": "SetDressing\\BabyRattle\\BabyRattleClean01.nif",
+   "poseSource": null,
+   "placements": [
+    {
+     "ref": "0x000C9A5A",
+     "pos": [
+      -80937.3,
+      91120.1,
+      7924.3
+     ],
+     "rot": [
+      -1.5705,
+      0.9884,
+      3.1427
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x000F4A6F",
+   "edid": "SanctACT_Baseball_Clean",
+   "model": "Props\\Baseball_Clean.nif",
+   "poseSource": "Fallout4.esm_000E3764",
+   "placements": [
+    {
+     "ref": "0x000B1D75",
+     "pos": [
+      -80683.0,
+      91045.7,
+      7889.5
+     ],
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x000F4A70",
+   "edid": "SanctACT_BaseballGlove_Clean",
+   "model": "Props\\BaseballGlove_Clean.nif",
+   "poseSource": "Fallout4.esm_000E3766",
+   "placements": [
+    {
+     "ref": "0x000B1D73",
+     "pos": [
+      -80672.1,
+      91059.2,
+      7889.9
+     ],
+     "rot": [
+      1.5721,
+      1.1647,
+      1.3332
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x000F4A72",
+   "edid": "SanctACT_BlamcoMacAndCheese_Clean",
+   "model": "SetDressing\\FoodAndFoodWare\\BlamcoMacAndCheese_Clean.nif",
+   "poseSource": "Fallout4.esm_000E3768",
+   "placements": [
+    {
+     "ref": "0x000B0DF8",
+     "pos": [
+      -80478.2,
+      91199.9,
+      7951.8
+     ],
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    {
+     "ref": "0x000B0DFD",
+     "pos": [
+      -80483.0,
+      91192.7,
+      7951.8
+     ],
+     "rot": [
+      0.0,
+      -0.0,
+      5.8832
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x0006B141",
+   "edid": "SanctACT_Boardgame01",
+   "model": "Props\\BoardGame01_Prewar.nif",
+   "poseSource": null,
+   "placements": [
+    {
+     "ref": "0x000B8462",
+     "pos": [
+      -80894.6,
+      90769.6,
+      7919.6
+     ],
+     "rot": [
+      0.0,
+      -0.0,
+      3.9
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x000F4A74",
+   "edid": "SanctACT_BottleBourbon01",
+   "model": "SetDressing\\PlayerHouseClutterClean\\Bottles\\BottleBourbon01.nif",
+   "poseSource": "Fallout4.esm_000366C4",
+   "placements": [
+    {
+     "ref": "0x000F4A7A",
+     "pos": [
+      -79942.9,
+      91477.2,
+      7930.7
+     ],
+     "rot": [
+      0.0,
+      -0.0,
+      0.2618
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x000FE267",
+   "edid": "SanctACT_BottleWine01",
+   "model": "SetDressing\\PlayerHouseClutterClean\\Bottles\\BottleWine01.nif",
+   "poseSource": "Fallout4.esm_000366C2",
+   "placements": [
+    {
+     "ref": "0x000DF1FD",
+     "pos": [
+      -79932.2,
+      91479.8,
+      7930.8
+     ],
+     "rot": [
+      -0.0013,
+      0.0019,
+      0.8
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x000F4A71",
+   "edid": "SanctACT_Broom_Clean",
+   "model": "Props\\Broom_Clean.nif",
+   "poseSource": "Fallout4.esm_000E376A",
+   "placements": [
+    {
+     "ref": "0x000B0DE7",
+     "pos": [
+      -80804.5,
+      90747.3,
+      7899.5
+     ],
+     "rot": [
+      0.2381,
+      -0.0314,
+      3.0471
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x000F4A81",
+   "edid": "SanctACT_Bucket_Enamel_Clean",
+   "model": "Props\\BucketsAndBaskets\\Bucket_Enamel_Clean.nif",
+   "poseSource": "Fallout4.esm_000E3776",
+   "placements": [
+    {
+     "ref": "0x000B0DE5",
+     "pos": [
+      -80697.2,
+      91358.3,
+      7852.7
+     ],
+     "rot": [
+      0.0,
+      -0.0,
+      6.1832
+     ]
+    },
+    {
+     "ref": "0x00198B0F",
+     "pos": [
+      -80334.0,
+      90656.4,
+      7852.7
+     ],
+     "rot": [
+      0.0,
+      -0.0,
+      3.1832
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x000F4A85",
+   "edid": "SanctACT_Bucket_Metal_Clean",
+   "model": "Props\\BucketsAndBaskets\\Bucket_Metal_Clean.nif",
+   "poseSource": "Fallout4.esm_000E377E",
+   "placements": [
+    {
+     "ref": "0x000B0DE8",
+     "pos": [
+      -80838.9,
+      90791.4,
+      7876.5
+     ],
+     "rot": [
+      -0.0028,
+      -0.0009,
+      4.8315
+     ]
+    },
+    {
+     "ref": "0x000B0E06",
+     "pos": [
+      -80513.0,
+      91166.6,
+      7852.7
+     ],
+     "rot": [
+      0.0,
+      -0.0,
+      5.7832
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x0001A337",
+   "edid": "SanctACT_CakePan",
+   "model": "SetDressing\\PlayerHouse\\PlayerHouse_CakePan01.nif",
+   "poseSource": "Fallout4.esm_0001A32F",
+   "placements": [
+    {
+     "ref": "0x0001A330",
+     "pos": [
+      -80169.5,
+      91774.8,
+      7930.8
+     ],
+     "rot": [
+      -0.0009,
+      0.0006,
+      0.3936
+     ]
+    },
+    {
+     "ref": "0x0001A331",
+     "pos": [
+      -80159.1,
+      91766.2,
+      7935.1
+     ],
+     "rot": [
+      -0.2473,
+      -0.2799,
+      0.3895
+     ]
+    },
+    {
+     "ref": "0x0001A332",
+     "pos": [
+      -80081.7,
+      91629.2,
+      7938.4
+     ],
+     "rot": [
+      3.14,
+      0.0001,
+      0.0011
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x000F4A73",
+   "edid": "SanctACT_Camera_Clean",
+   "model": "Props\\Camera_Clean.nif",
+   "poseSource": "Fallout4.esm_000E376C",
+   "placements": [
+    {
+     "ref": "0x000B0DBD",
+     "pos": [
+      -80573.1,
+      90479.2,
+      7921.7
+     ],
+     "rot": [
+      0.0027,
+      0.0033,
+      2.9966
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x000F4A7B",
+   "edid": "SanctACT_CigaretteCarton_Clean",
+   "model": "Props\\Cigar\\CigaretteCarton_Clean.nif",
+   "poseSource": "Fallout4.esm_000E376E",
+   "placements": [
+    {
+     "ref": "0x000B0DFE",
+     "pos": [
+      -80517.5,
+      91157.4,
+      7951.8
+     ],
+     "rot": [
+      0.0,
+      -0.0,
+      5.2832
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x000F4A7C",
+   "edid": "SanctACT_CigarettePack_Clean",
+   "model": "Props\\Cigar\\CigarettePack_Clean.nif",
+   "poseSource": "Fallout4.esm_000E3770",
+   "placements": [
+    {
+     "ref": "0x00195A0B",
+     "pos": [
+      -79926.6,
+      91441.8,
+      7932.1
+     ],
+     "rot": [
+      1.5703,
+      0.0283,
+      6.2811
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x00195977",
+   "edid": "SanctACT_ClothesBlueDressGO",
+   "model": "Clothes\\HouseDress\\OutfitGO.nif",
+   "poseSource": null,
+   "placements": [
+    {
+     "ref": "0x00195978",
+     "pos": [
+      -80877.2,
+      90694.2,
+      7954.4
+     ],
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x000F4AA8",
+   "edid": "SanctACT_ClothesFatiguesGO",
+   "model": "Armor\\ArmyFatigues\\FatiguesGO.nif",
+   "poseSource": null,
+   "placements": [
+    {
+     "ref": "0x000B1D6B",
+     "pos": [
+      -80853.4,
+      90714.9,
+      7924.9
+     ],
+     "rot": [
+      -0.0012,
+      0.0003,
+      0.8827
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x000F4AA9",
+   "edid": "SanctACT_ClothesOutfitShirtGO",
+   "model": "Clothes\\ShortSleeves\\OutfitGO.nif",
+   "poseSource": null,
+   "placements": [
+    {
+     "ref": "0x000F4AAE",
+     "pos": [
+      -80883.4,
+      90686.1,
+      7922.4
+     ],
+     "rot": [
+      -0.017,
+      0.0181,
+      2.3198
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x000F4AB4",
+   "edid": "SanctACT_ClothesOutfitSweaterVestGO",
+   "model": "Clothes\\SweaterVest\\OutfitGO.nif",
+   "poseSource": null,
+   "placements": [
+    {
+     "ref": "0x000F4AAF",
+     "pos": [
+      -80844.9,
+      90717.7,
+      7952.5
+     ],
+     "rot": [
+      0.0,
+      -0.0,
+      5.4832
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x000B104D",
+   "edid": "SanctACT_ClothingIronPrewar",
+   "model": "Props\\ClothingIronPreWar\\ClothingIronPreWar01.nif",
+   "poseSource": null,
+   "placements": [
+    {
+     "ref": "0x000B104E",
+     "pos": [
+      -80753.3,
+      91237.0,
+      7952.7
+     ],
+     "rot": [
+      0.0,
+      -0.0,
+      0.2
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x00230EFF",
+   "edid": "SanctACT_CoffeeCup_NoActivate",
+   "model": "SetDressing\\Kitchen\\PrewarCoffeeCup01.nif",
+   "poseSource": "Fallout4.esm_000211C4",
+   "placements": [
+    {
+     "ref": "0x000D8F59",
+     "pos": [
+      -89497.8,
+      94383.0,
+      8715.1
+     ],
+     "rot": [
+      0.0118,
+      0.0099,
+      0.0001
+     ]
+    },
+    {
+     "ref": "0x000D8F5A",
+     "pos": [
+      -89489.5,
+      94382.5,
+      8715.2
+     ],
+     "rot": [
+      0.0073,
+      0.0119,
+      2.8832
+     ]
+    },
+    {
+     "ref": "0x000D8F5B",
+     "pos": [
+      -89497.9,
+      94374.0,
+      8714.4
+     ],
+     "rot": [
+      0.0,
+      -0.0,
+      2.5
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x00020192",
+   "edid": "SanctACT_CoffeeTin01",
+   "model": "SetDressing\\PlayerHouse\\PlayerHouse_CoffeeTin01.nif",
+   "poseSource": "Fallout4.esm_00020191",
+   "placements": [
+    {
+     "ref": "0x00020193",
+     "pos": [
+      -80241.1,
+      91733.7,
+      7930.7
+     ],
+     "rot": [
+      0.0016,
+      0.0,
+      0.7854
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x000F4A62",
+   "edid": "SanctACT_Dish01LargeClean",
+   "model": "SetDressing\\PlayerHouseClutterClean\\Dishes\\Dish01LargeClean.nif",
+   "poseSource": "Fallout4.esm_0015CDF7",
+   "placements": [
+    {
+     "ref": "0x000C9A43",
+     "pos": [
+      -80354.8,
+      91340.6,
+      7910.2
+     ],
+     "rot": [
+      -0.0001,
+      -0.0001,
+      0.0001
+     ]
+    },
+    {
+     "ref": "0x000C9A45",
+     "pos": [
+      -80244.4,
+      91709.6,
+      7931.6
+     ],
+     "rot": [
+      -0.0003,
+      -0.0008,
+      4.3832
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x000F4A63",
+   "edid": "SanctACT_Dish01SmallClean",
+   "model": "SetDressing\\PlayerHouseClutterClean\\Dishes\\Dish01SmallClean.nif",
+   "poseSource": null,
+   "placements": [
+    {
+     "ref": "0x000C9A46",
+     "pos": [
+      -80302.3,
+      91657.0,
+      7932.3
+     ],
+     "rot": [
+      0.0009,
+      -0.0011,
+      6.1385
+     ]
+    },
+    {
+     "ref": "0x000C9A47",
+     "pos": [
+      -80389.4,
+      91403.3,
+      7910.2
+     ],
+     "rot": [
+      -0.0005,
+      0.0003,
+      0.7001
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x000F4A67",
+   "edid": "SanctACT_Dish03SmallClean",
+   "model": "SetDressing\\PlayerHouseClutterClean\\Dishes\\Dish03SmallClean.nif",
+   "poseSource": null,
+   "placements": [
+    {
+     "ref": "0x000C9A44",
+     "pos": [
+      -80225.6,
+      91708.0,
+      7933.2
+     ],
+     "rot": [
+      0.0021,
+      -0.0978,
+      4.2975
+     ]
+    },
+    {
+     "ref": "0x000C9A48",
+     "pos": [
+      -80097.4,
+      91412.7,
+      7932.2
+     ],
+     "rot": [
+      -0.0004,
+      -0.0004,
+      0.7999
+     ]
+    },
+    {
+     "ref": "0x000C9A49",
+     "pos": [
+      -80248.5,
+      91710.0,
+      7933.9
+     ],
+     "rot": [
+      0.003,
+      0.007,
+      5.8619
+     ]
+    },
+    {
+     "ref": "0x000C9A4A",
+     "pos": [
+      -80249.7,
+      91714.2,
+      7936.5
+     ],
+     "rot": [
+      0.0071,
+      0.0048,
+      6.0072
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x000F4A68",
+   "edid": "SanctACT_DishBowlClean01small",
+   "model": "SetDressing\\PlayerHouseClutterClean\\Dishes\\DishBowlClean01small.nif",
+   "poseSource": null,
+   "placements": [
+    {
+     "ref": "0x000C2E88",
+     "pos": [
+      -80369.2,
+      91389.9,
+      7909.3
+     ],
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x000F4A7E",
+   "edid": "SanctACT_DogBowl_Clean",
+   "model": "Props\\DogBowl_Clean.nif",
+   "poseSource": "Fallout4.esm_000E3772",
+   "placements": [
+    {
+     "ref": "0x0019595D",
+     "pos": [
+      -80442.6,
+      91258.6,
+      7853.8
+     ],
+     "rot": [
+      0.0,
+      -0.0,
+      3.35
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x000F4A77",
+   "edid": "SanctACT_DrinkingGlass01CleanShort",
+   "model": "SetDressing\\PlayerHouseClutterClean\\DrinkingGlass\\DrinkingGlass01CleanShort.nif",
+   "poseSource": "Fallout4.esm_0023CD67",
+   "placements": [
+    {
+     "ref": "0x000C2E80",
+     "pos": [
+      -79940.3,
+      91031.2,
+      7889.7
+     ],
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    {
+     "ref": "0x000F4A78",
+     "pos": [
+      -79952.2,
+      91475.6,
+      7934.3
+     ],
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x000F4A7F",
+   "edid": "SanctACT_DrinkingGlass01CleanTall",
+   "model": "SetDressing\\PlayerHouseClutterClean\\DrinkingGlass\\DrinkingGlass01CleanTall.nif",
+   "poseSource": "Fallout4.esm_0023CD68",
+   "placements": [
+    {
+     "ref": "0x000C2E7E",
+     "pos": [
+      -80373.5,
+      91373.8,
+      7914.3
+     ],
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x000F4A80",
+   "edid": "SanctACT_DuctTapeGarage01",
+   "model": "Props\\Garage\\DuctTapeGarage01.nif",
+   "poseSource": "Fallout4.esm_0004D1F2",
+   "placements": [
+    {
+     "ref": "0x000B0DE3",
+     "pos": [
+      -80471.1,
+      91207.3,
+      7954.1
+     ],
+     "rot": [
+      -0.0031,
+      0.0009,
+      6.2635
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x000F79A3",
+   "edid": "SanctACT_FancyLadCakes",
+   "model": "SetDressing\\FoodAndFoodWare\\FancyLadCakes_Clean.nif",
+   "poseSource": "Fallout4.esm_000E3778",
+   "placements": [
+    {
+     "ref": "0x000B0E0C",
+     "pos": [
+      -80506.1,
+      91171.1,
+      7953.5
+     ],
+     "rot": [
+      1.5858,
+      -0.959,
+      1.5588
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x00019A88",
+   "edid": "SanctACT_GrognakMar",
+   "model": "Props\\GrognakComic\\Comic_GrognakMar_Prewar.nif",
+   "poseSource": null,
+   "placements": [
+    {
+     "ref": "0x001A7B7F",
+     "pos": [
+      -80171.3,
+      91351.5,
+      7930.7
+     ],
+     "rot": [
+      0.0009,
+      -0.0003,
+      2.9485
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x0019852D",
+   "edid": "SanctACT_Hairbrush",
+   "model": "Props\\Hairbrush_Prewar.nif",
+   "poseSource": null,
+   "placements": [
+    {
+     "ref": "0x0019852F",
+     "pos": [
+      -80499.5,
+      90913.4,
+      7922.3
+     ],
+     "rot": [
+      -0.0175,
+      -0.0135,
+      3.0193
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x001A4AB1",
+   "edid": "SanctACT_HammerGarage01_PreWar",
+   "model": "Props\\Garage\\HammerGarage01_Prewar.nif",
+   "poseSource": "Fallout4.esm_0004D1F3",
+   "placements": [
+    {
+     "ref": "0x0002B8E9",
+     "pos": [
+      -80671.2,
+      91333.4,
+      7951.9
+     ],
+     "rot": [
+      3.1316,
+      0.0491,
+      0.3755
+     ]
+    },
+    {
+     "ref": "0x000B0DEC",
+     "pos": [
+      -80807.2,
+      90749.3,
+      7944.4
+     ],
+     "rot": [
+      -0.0044,
+      -0.0011,
+      3.4835
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x00195A74",
+   "edid": "SanctACT_Holotape",
+   "model": "Props\\Holotape_Prop.nif",
+   "poseSource": "Fallout4.esm_0021C986",
+   "placements": [
+    {
+     "ref": "0x000C8E40",
+     "pos": [
+      -79809.6,
+      91064.5,
+      7888.6
+     ],
+     "rot": [
+      -3.1405,
+      0.0008,
+      3.2237
+     ]
+    },
+    {
+     "ref": "0x000C8E41",
+     "pos": [
+      -79822.4,
+      91070.0,
+      7888.6
+     ],
+     "rot": [
+      -3.1396,
+      -0.0032,
+      3.8101
+     ]
+    },
+    {
+     "ref": "0x000C8E42",
+     "pos": [
+      -79821.7,
+      91055.6,
+      7888.6
+     ],
+     "rot": [
+      -3.1394,
+      -0.0029,
+      3.8034
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x000F4A86",
+   "edid": "SanctACT_InstaMash_Clean",
+   "model": "SetDressing\\FoodAndFoodWare\\InstaMash_Clean.nif",
+   "poseSource": "Fallout4.esm_000366B9",
+   "placements": [
+    {
+     "ref": "0x000B0DCF",
+     "pos": [
+      -80504.5,
+      91177.0,
+      7960.2
+     ],
+     "rot": [
+      -1.5751,
+      -1.018,
+      1.5825
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x000F4AA3",
+   "edid": "SanctACT_MilkBottle",
+   "model": "Props\\MilkBottle\\MilkBottle_Prewar.nif",
+   "poseSource": null,
+   "placements": [
+    {
+     "ref": "0x000B0DC1",
+     "pos": [
+      -80403.5,
+      91391.0,
+      7909.3
+     ],
+     "rot": [
+      -0.0004,
+      0.0003,
+      0.0
+     ]
+    },
+    {
+     "ref": "0x000D8F50",
+     "pos": [
+      -80343.2,
+      91606.8,
+      7935.0
+     ],
+     "rot": [
+      -0.0004,
+      0.0003,
+      0.0
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x000F4A76",
+   "edid": "SanctACT_NapkinClean01",
+   "model": "SetDressing\\PlayerHouseClutterClean\\Napkin\\NapkinClean01.nif",
+   "poseSource": "Fallout4.esm_00027F90",
+   "placements": [
+    {
+     "ref": "0x000C2E7A",
+     "pos": [
+      -80368.9,
+      91325.8,
+      7909.3
+     ],
+     "rot": [
+      0.0,
+      -0.0,
+      5.0832
+     ]
+    },
+    {
+     "ref": "0x000C2E7B",
+     "pos": [
+      -80362.5,
+      91379.9,
+      7909.3
+     ],
+     "rot": [
+      0.0,
+      -0.0,
+      3.7832
+     ]
+    },
+    {
+     "ref": "0x000C2E81",
+     "pos": [
+      -79939.5,
+      91030.8,
+      7885.6
+     ],
+     "rot": [
+      0.0,
+      -0.0,
+      3.1832
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x000F4AA2",
+   "edid": "SanctACT_NukaColaBottleFull",
+   "model": "Props\\NukaColaBottleFullPrewar.nif",
+   "poseSource": null,
+   "placements": [
+    {
+     "ref": "0x000D8F51",
+     "pos": [
+      -80366.7,
+      91599.9,
+      7934.8
+     ],
+     "rot": [
+      -0.0031,
+      -0.0073,
+      0.5743
+     ]
+    },
+    {
+     "ref": "0x000D8F52",
+     "pos": [
+      -80356.9,
+      91600.2,
+      7934.8
+     ],
+     "rot": [
+      0.0052,
+      -0.0061,
+      5.7575
+     ]
+    },
+    {
+     "ref": "0x000D8F53",
+     "pos": [
+      -80360.4,
+      91589.5,
+      7934.8
+     ],
+     "rot": [
+      -0.0034,
+      0.0072,
+      2.8743
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x000F4AA1",
+   "edid": "SanctACT_OilCan",
+   "model": "Props\\OilCan_PreWar.nif",
+   "poseSource": "Fallout4.esm_000FCE33",
+   "placements": [
+    {
+     "ref": "0x000B1D57",
+     "pos": [
+      -80859.4,
+      90816.8,
+      7975.8
+     ],
+     "rot": [
+      0.0,
+      -0.0,
+      3.212
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x000F4AA0",
+   "edid": "SanctACT_OvenMitt",
+   "model": "Props\\OvenMittClean.nif",
+   "poseSource": "Fallout4.esm_000FE270",
+   "placements": [
+    {
+     "ref": "0x000F75CB",
+     "pos": [
+      -80103.9,
+      91661.0,
+      7930.6
+     ],
+     "rot": [
+      -0.0053,
+      -0.0145,
+      3.0912
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x00020186",
+   "edid": "SanctACT_PepperMill01",
+   "model": "SetDressing\\PlayerHouse\\PlayerHouse_PepperMill01.nif",
+   "poseSource": "Fallout4.esm_00020184",
+   "placements": [
+    {
+     "ref": "0x00020187",
+     "pos": [
+      -80137.8,
+      91747.6,
+      7930.7
+     ],
+     "rot": [
+      -0.0051,
+      -0.005,
+      0.0001
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x0003D3A1",
+   "edid": "SanctACT_PlayerHouse_PotsSauceLarge02",
+   "model": "SetDressing\\PlayerHouse\\PlayerHouse_PotsSauceLarge02.nif",
+   "poseSource": null,
+   "placements": [
+    {
+     "ref": "0x0003D3A2",
+     "pos": [
+      -80106.9,
+      91698.7,
+      7932.0
+     ],
+     "rot": [
+      -0.0089,
+      -0.0089,
+      5.6825
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x0003D39A",
+   "edid": "SanctACT_PotFryingPan01",
+   "model": "SetDressing\\PlayerHouse\\PlayerHouse_PotsFryingPan01.nif",
+   "poseSource": null,
+   "placements": [
+    {
+     "ref": "0x0003D39B",
+     "pos": [
+      -80131.7,
+      91726.8,
+      7932.4
+     ],
+     "rot": [
+      -0.0453,
+      -0.0309,
+      5.9666
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x0003D39C",
+   "edid": "SanctACT_PotsSauceSmall01",
+   "model": "SetDressing\\PlayerHouse\\PlayerHouse_PotsSauceSmall01.nif",
+   "poseSource": null,
+   "placements": [
+    {
+     "ref": "0x0003D3A3",
+     "pos": [
+      -80124.9,
+      91683.1,
+      7932.0
+     ],
+     "rot": [
+      0.0065,
+      0.0124,
+      2.0837
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x0003D39F",
+   "edid": "SanctACT_PotsSauceSmall01Lid",
+   "model": "SetDressing\\PlayerHouse\\PlayerHouse_PotsSauceSmall01Lid.nif",
+   "poseSource": null,
+   "placements": [
+    {
+     "ref": "0x0003D3A4",
+     "pos": [
+      -80116.8,
+      91662.1,
+      7930.7
+     ],
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x000F4A9C",
+   "edid": "SanctACT_PreWar_Toaster",
+   "model": "Props\\PreWar_Toaster.nif",
+   "poseSource": "Fallout4.esm_00059B19",
+   "placements": [
+    {
+     "ref": "0x000B0DBA",
+     "pos": [
+      -80192.0,
+      91767.3,
+      7930.0
+     ],
+     "rot": [
+      0.0,
+      0.0,
+      5.5832
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x000F75D3",
+   "edid": "SanctACT_PrewarTrashcanMetalOffice01",
+   "model": "SetDressing\\Building\\PrewarTrashcanMetalOffice01.nif",
+   "poseSource": null,
+   "placements": [
+    {
+     "ref": "0x000B0DEE",
+     "pos": [
+      -80834.6,
+      90902.3,
+      7855.4
+     ],
+     "rot": [
+      -0.0009,
+      -0.0018,
+      0.0006
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x000F4A88",
+   "edid": "SanctACT_SalisburySteak_Clean",
+   "model": "SetDressing\\FoodAndFoodWare\\SalisburySteak_Clean.nif",
+   "poseSource": "Fallout4.esm_000E3780",
+   "placements": [
+    {
+     "ref": "0x000D8F54",
+     "pos": [
+      -80350.6,
+      91605.8,
+      7908.3
+     ],
+     "rot": [
+      -0.0022,
+      -0.0,
+      4.7139
+     ]
+    },
+    {
+     "ref": "0x000D8F55",
+     "pos": [
+      -80359.5,
+      91596.3,
+      7907.9
+     ],
+     "rot": [
+      -0.002,
+      0.0009,
+      5.1139
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x00020185",
+   "edid": "SanctACT_SaltShaker01",
+   "model": "SetDressing\\PlayerHouse\\PlayerHouse_SaltShaker01.nif",
+   "poseSource": "Fallout4.esm_00020183",
+   "placements": [
+    {
+     "ref": "0x00020188",
+     "pos": [
+      -80142.2,
+      91752.3,
+      7930.7
+     ],
+     "rot": [
+      -0.0036,
+      0.003,
+      0.7854
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x0019DDE6",
+   "edid": "SanctACT_Scissors",
+   "model": "Props\\ScissorsBarber01.nif",
+   "poseSource": "Fallout4.esm_00059B44",
+   "placements": [
+    {
+     "ref": "0x0019DDE7",
+     "pos": [
+      -80445.2,
+      90788.8,
+      7919.3
+     ],
+     "rot": [
+      -0.0179,
+      0.0171,
+      2.0999
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x000F75DA",
+   "edid": "SanctACT_SheetsClean01ACT",
+   "model": "SetDressing\\PlayerHouseClutterClean\\ClothPiles\\SheetsClean01ACT.nif",
+   "poseSource": null,
+   "placements": [
+    {
+     "ref": "0x000DC8EA",
+     "pos": [
+      -80728.7,
+      91204.6,
+      7923.1
+     ],
+     "rot": [
+      0.0,
+      -0.0,
+      2.2832
+     ]
+    },
+    {
+     "ref": "0x000DC8EC",
+     "pos": [
+      -80770.0,
+      91253.1,
+      7923.1
+     ],
+     "rot": [
+      0.0,
+      -0.0,
+      5.6409
+     ]
+    },
+    {
+     "ref": "0x000DC8EF",
+     "pos": [
+      -80747.0,
+      91227.0,
+      7991.2
+     ],
+     "rot": [
+      0.0,
+      -0.0,
+      5.5631
+     ]
+    },
+    {
+     "ref": "0x000DC8F4",
+     "pos": [
+      -80545.6,
+      91242.0,
+      7937.0
+     ],
+     "rot": [
+      0.0,
+      -0.0,
+      3.4832
+     ]
+    },
+    {
+     "ref": "0x000DC8F5",
+     "pos": [
+      -80891.9,
+      90767.2,
+      7958.1
+     ],
+     "rot": [
+      0.0,
+      -0.0,
+      0.3832
+     ]
+    },
+    {
+     "ref": "0x000DC8F8",
+     "pos": [
+      -80867.9,
+      90873.7,
+      7913.3
+     ],
+     "rot": [
+      -0.141,
+      -0.1313,
+      3.8398
+     ]
+    },
+    {
+     "ref": "0x000DC8FA",
+     "pos": [
+      -81078.6,
+      91008.2,
+      7912.6
+     ],
+     "rot": [
+      0.0,
+      -0.0,
+      2.1832
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x000F4A87",
+   "edid": "SanctACT_SugarBomb_Clean",
+   "model": "SetDressing\\FoodAndFoodWare\\SugarBomb_Clean.nif",
+   "poseSource": "Fallout4.esm_000330F2",
+   "placements": [
+    {
+     "ref": "0x000B0DBB",
+     "pos": [
+      -80387.6,
+      91355.9,
+      7909.3
+     ],
+     "rot": [
+      -0.0011,
+      0.0011,
+      5.9977
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x00020197",
+   "edid": "SanctACT_TeaKettle01",
+   "model": "SetDressing\\PlayerHouse\\PlayerHouse_TeaKettle01.nif",
+   "poseSource": "Fallout4.esm_00020196",
+   "placements": [
+    {
+     "ref": "0x00020198",
+     "pos": [
+      -80148.4,
+      91713.9,
+      7931.9
+     ],
+     "rot": [
+      0.0005,
+      0.0026,
+      5.2809
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x000F4A9D",
+   "edid": "SanctACT_TinCan01",
+   "model": "SetDressing\\Rubble\\PrewarTincan01.nif",
+   "poseSource": "Fallout4.esm_000F15BB",
+   "placements": [
+    {
+     "ref": "0x000B0DE9",
+     "pos": [
+      -80823.5,
+      90758.1,
+      7943.7
+     ],
+     "rot": [
+      -0.0022,
+      0.0021,
+      0.0
+     ]
+    },
+    {
+     "ref": "0x000B0DEB",
+     "pos": [
+      -80821.8,
+      90768.1,
+      7943.7
+     ],
+     "rot": [
+      -0.0015,
+      0.0029,
+      0.0
+     ]
+    },
+    {
+     "ref": "0x000B0E0A",
+     "pos": [
+      -80510.7,
+      91160.3,
+      7983.8
+     ],
+     "rot": [
+      -0.0029,
+      0.0051,
+      6.2829
+     ]
+    },
+    {
+     "ref": "0x000B0E0B",
+     "pos": [
+      -80517.6,
+      91168.2,
+      7983.8
+     ],
+     "rot": [
+      -0.0027,
+      0.0045,
+      6.268
+     ]
+    },
+    {
+     "ref": "0x000B0E0D",
+     "pos": [
+      -80467.7,
+      91196.6,
+      7983.8
+     ],
+     "rot": [
+      -0.0009,
+      -0.0009,
+      0.0
+     ]
+    },
+    {
+     "ref": "0x000B1D51",
+     "pos": [
+      -80861.9,
+      90813.7,
+      7943.7
+     ],
+     "rot": [
+      0.0027,
+      -0.0013,
+      0.0
+     ]
+    },
+    {
+     "ref": "0x000B1D53",
+     "pos": [
+      -80818.0,
+      90747.8,
+      7943.7
+     ],
+     "rot": [
+      -0.0014,
+      0.003,
+      0.0
+     ]
+    },
+    {
+     "ref": "0x000B7FCC",
+     "pos": [
+      -80502.6,
+      91167.4,
+      7983.8
+     ],
+     "rot": [
+      -0.0006,
+      -0.0038,
+      6.1824
+     ]
+    },
+    {
+     "ref": "0x000B7FCD",
+     "pos": [
+      -80510.1,
+      91174.6,
+      7983.8
+     ],
+     "rot": [
+      0.0121,
+      -0.0083,
+      6.1772
+     ]
+    },
+    {
+     "ref": "0x000B7FCE",
+     "pos": [
+      -80476.7,
+      91201.0,
+      7983.8
+     ],
+     "rot": [
+      -0.001,
+      -0.0012,
+      6.1832
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x000F75DB",
+   "edid": "SanctACT_TowelBathClean01aACT",
+   "model": "SetDressing\\PlayerHouseClutterClean\\ClothPiles\\TowelBathClean01aACT.nif",
+   "poseSource": null,
+   "placements": [
+    {
+     "ref": "0x000D9B82",
+     "pos": [
+      -80776.5,
+      91265.4,
+      7891.0
+     ],
+     "rot": [
+      0.0,
+      -0.0,
+      6.0832
+     ]
+    },
+    {
+     "ref": "0x000D9B85",
+     "pos": [
+      -80952.0,
+      91136.6,
+      7926.4
+     ],
+     "rot": [
+      0.0,
+      -0.0,
+      0.6
+     ]
+    },
+    {
+     "ref": "0x000DC8ED",
+     "pos": [
+      -80720.3,
+      91200.9,
+      7993.4
+     ],
+     "rot": [
+      0.0,
+      -0.0,
+      1.1
+     ]
+    },
+    {
+     "ref": "0x000DC8F6",
+     "pos": [
+      -80892.0,
+      90768.5,
+      7963.0
+     ],
+     "rot": [
+      0.0,
+      -0.0,
+      3.2832
+     ]
+    },
+    {
+     "ref": "0x000DC8F7",
+     "pos": [
+      -80923.8,
+      90746.6,
+      7989.7
+     ],
+     "rot": [
+      0.0,
+      -0.0,
+      0.2832
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x000F75DC",
+   "edid": "SanctACT_TowelBathClean01ACT",
+   "model": "SetDressing\\PlayerHouseClutterClean\\ClothPiles\\TowelBathClean01ACT.nif",
+   "poseSource": null,
+   "placements": [
+    {
+     "ref": "0x000D9B7F",
+     "pos": [
+      -80728.8,
+      91205.5,
+      7890.6
+     ],
+     "rot": [
+      0.0,
+      -0.0,
+      2.6
+     ]
+    },
+    {
+     "ref": "0x000D9B81",
+     "pos": [
+      -80561.5,
+      91299.1,
+      7936.9
+     ],
+     "rot": [
+      0.0,
+      -0.0,
+      2.6
+     ]
+    },
+    {
+     "ref": "0x000DC8EB",
+     "pos": [
+      -80728.3,
+      91205.7,
+      7930.6
+     ],
+     "rot": [
+      0.0,
+      -0.0,
+      5.3142
+     ]
+    },
+    {
+     "ref": "0x000DC8F0",
+     "pos": [
+      -80776.1,
+      91258.9,
+      7993.0
+     ],
+     "rot": [
+      0.0,
+      -0.0,
+      5.6832
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x000F75DD",
+   "edid": "SanctACT_TowelBathClean01bACT",
+   "model": "SetDressing\\PlayerHouseClutterClean\\ClothPiles\\TowelBathClean01bACT.nif",
+   "poseSource": null,
+   "placements": [
+    {
+     "ref": "0x000D9B80",
+     "pos": [
+      -80593.1,
+      91296.8,
+      7937.7
+     ],
+     "rot": [
+      0.0,
+      -0.0,
+      4.3
+     ]
+    },
+    {
+     "ref": "0x000D9B83",
+     "pos": [
+      -80778.4,
+      91266.6,
+      7902.3
+     ],
+     "rot": [
+      0.0434,
+      -0.0205,
+      3.5828
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x000F4A95",
+   "edid": "SanctACT_ToyBlock01",
+   "model": "SetDressing\\ToyBlocks\\ToyBlock01.nif",
+   "poseSource": "Fallout4.esm_00059B1D",
+   "placements": [
+    {
+     "ref": "0x000CC1A4",
+     "pos": [
+      -80668.5,
+      91082.8,
+      7954.4
+     ],
+     "rot": [
+      -0.002,
+      -0.0039,
+      3.1816
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x000F4A97",
+   "edid": "SanctACT_ToyBlock03",
+   "model": "SetDressing\\ToyBlocks\\ToyBlock03.nif",
+   "poseSource": "Fallout4.esm_00197502",
+   "placements": [
+    {
+     "ref": "0x000CC1A2",
+     "pos": [
+      -80672.4,
+      91088.4,
+      7947.4
+     ],
+     "rot": [
+      -0.0008,
+      0.0012,
+      4.0845
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x000F4A98",
+   "edid": "SanctACT_ToyBlock04",
+   "model": "SetDressing\\ToyBlocks\\ToyBlock04.nif",
+   "poseSource": "Fallout4.esm_00197503",
+   "placements": [
+    {
+     "ref": "0x000CC1A1",
+     "pos": [
+      -80679.3,
+      91101.9,
+      7947.4
+     ],
+     "rot": [
+      -0.001,
+      0.0003,
+      1.6006
+     ]
+    },
+    {
+     "ref": "0x000CC1A3",
+     "pos": [
+      -80668.1,
+      91081.0,
+      7947.4
+     ],
+     "rot": [
+      -0.001,
+      -0.0018,
+      5.2719
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x000F4A9A",
+   "edid": "SanctACT_ToyCar",
+   "model": "Props\\ToyCar_PreWar.nif",
+   "poseSource": "Fallout4.esm_000FCE2F",
+   "placements": [
+    {
+     "ref": "0x000B0DC5",
+     "pos": [
+      -80770.8,
+      91212.1,
+      7944.3
+     ],
+     "rot": [
+      -0.0021,
+      0.0,
+      0.7452
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x000F4A9B",
+   "edid": "SanctACT_ToyTeddyBearClean01",
+   "model": "SetDressing\\TeddyBear\\ToyTeddyBearClean01.nif",
+   "poseSource": "Fallout4.esm_00059B14",
+   "placements": [
+    {
+     "ref": "0x000BC270",
+     "pos": [
+      -80819.0,
+      91109.4,
+      7859.8
+     ],
+     "rot": [
+      -1.6861,
+      0.1472,
+      3.1233
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x000F4A99",
+   "edid": "SanctACT_Tricycle01",
+   "model": "SetDressing\\Tricycle\\TricyclePW.nif",
+   "poseSource": null,
+   "placements": [
+    {
+     "ref": "0x000B1D72",
+     "pos": [
+      -80714.3,
+      91113.1,
+      7855.1
+     ],
+     "rot": [
+      -0.0005,
+      0.0001,
+      5.495
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x000F4A82",
+   "edid": "SanctACT_TriFoldFlag",
+   "model": "Props\\TriFoldFlag_PreWar.nif",
+   "poseSource": "Fallout4.esm_000FCE31",
+   "placements": [
+    {
+     "ref": "0x000AE9D3",
+     "pos": [
+      -80280.5,
+      91019.9,
+      7965.3
+     ],
+     "rot": [
+      0.0,
+      -0.0,
+      0.5236
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x000F4A9E",
+   "edid": "SanctACT_Umbrella01",
+   "model": "SetDressing\\PlayerHouse\\PlayerHouse_Umbrella01.nif",
+   "poseSource": "Fallout4.esm_000BA2FD",
+   "placements": [
+    {
+     "ref": "0x000BA2FE",
+     "pos": [
+      -80015.8,
+      91014.5,
+      7880.7
+     ],
+     "rot": [
+      0.0111,
+      0.007,
+      6.2813
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x000F4A9F",
+   "edid": "SanctACT_UmbrellaStand01",
+   "model": "SetDressing\\PlayerHouse\\PlayerHouse_UmbrellaStand01.nif",
+   "poseSource": "Fallout4.esm_000BA3F8",
+   "placements": [
+    {
+     "ref": "0x0004D1CB",
+     "pos": [
+      -80015.8,
+      91014.3,
+      7852.7
+     ],
+     "rot": [
+      0.0,
+      -0.0,
+      2.1168
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x000F4A8C",
+   "edid": "SanctACT_VaseVintageClean01a",
+   "model": "SetDressing\\PlayerHouseClutterClean\\Vases\\VaseVintageClean01a.nif",
+   "poseSource": null,
+   "placements": [
+    {
+     "ref": "0x000C9A4D",
+     "pos": [
+      -80583.9,
+      91391.6,
+      7954.1
+     ],
+     "rot": [
+      -0.0032,
+      -0.0002,
+      5.6275
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x000F4A8D",
+   "edid": "SanctACT_VaseVintageClean01b",
+   "model": "SetDressing\\PlayerHouseClutterClean\\Vases\\VaseVintageClean01b.nif",
+   "poseSource": null,
+   "placements": [
+    {
+     "ref": "0x000C9A4C",
+     "pos": [
+      -80575.5,
+      91382.0,
+      7954.1
+     ],
+     "rot": [
+      -0.0023,
+      -0.0,
+      5.6275
+     ]
+    },
+    {
+     "ref": "0x000C9A50",
+     "pos": [
+      -80261.8,
+      91008.0,
+      7918.7
+     ],
+     "rot": [
+      -0.0013,
+      0.0012,
+      6.1832
+     ]
+    },
+    {
+     "ref": "0x000C9A57",
+     "pos": [
+      -80699.3,
+      90765.7,
+      7932.4
+     ],
+     "rot": [
+      0.0016,
+      -0.0004,
+      6.2832
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x000F4A8E",
+   "edid": "SanctACT_VaseVintageClean01d",
+   "model": "SetDressing\\PlayerHouseClutterClean\\Vases\\VaseVintageClean01d.nif",
+   "poseSource": null,
+   "placements": [
+    {
+     "ref": "0x000C9A58",
+     "pos": [
+      -80688.2,
+      90769.0,
+      7932.4
+     ],
+     "rot": [
+      -0.0007,
+      0.0007,
+      0.0
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x000F4A8F",
+   "edid": "SanctACT_VaseVintageClean02c",
+   "model": "SetDressing\\PlayerHouseClutterClean\\Vases\\VaseVintageClean02c.nif",
+   "poseSource": null,
+   "placements": [
+    {
+     "ref": "0x000B1743",
+     "pos": [
+      -80464.9,
+      91244.2,
+      7954.1
+     ],
+     "rot": [
+      0.0011,
+      -0.0007,
+      5.6275
+     ]
+    },
+    {
+     "ref": "0x000C9A56",
+     "pos": [
+      -80413.8,
+      90583.7,
+      7954.1
+     ],
+     "rot": [
+      -0.0008,
+      -0.0013,
+      6.2832
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x000F4A90",
+   "edid": "SanctACT_VaseVintageClean02d",
+   "model": "SetDressing\\PlayerHouseClutterClean\\Vases\\VaseVintageClean02d.nif",
+   "poseSource": null,
+   "placements": [
+    {
+     "ref": "0x000C9A53",
+     "pos": [
+      -79721.8,
+      91144.6,
+      7954.1
+     ],
+     "rot": [
+      -0.0003,
+      0.0003,
+      0.0
+     ]
+    },
+    {
+     "ref": "0x000C9A54",
+     "pos": [
+      -80552.7,
+      90926.9,
+      7954.1
+     ],
+     "rot": [
+      -0.0004,
+      -0.0007,
+      6.2832
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x000F4A91",
+   "edid": "SanctACT_VaseVintageClean02e",
+   "model": "SetDressing\\PlayerHouseClutterClean\\Vases\\VaseVintageClean02e.nif",
+   "poseSource": null,
+   "placements": [
+    {
+     "ref": "0x000C2E6C",
+     "pos": [
+      -80769.1,
+      90706.2,
+      7932.3
+     ],
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    {
+     "ref": "0x000C9A4E",
+     "pos": [
+      -80595.2,
+      91403.3,
+      7954.1
+     ],
+     "rot": [
+      -0.0012,
+      -0.0032,
+      5.6824
+     ]
+    },
+    {
+     "ref": "0x000C9A4F",
+     "pos": [
+      -80280.6,
+      91029.3,
+      7986.7
+     ],
+     "rot": [
+      -0.0002,
+      0.0006,
+      0.9015
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x000F4A92",
+   "edid": "SanctACT_VaseVintageClean03a",
+   "model": "SetDressing\\PlayerHouseClutterClean\\Vases\\VaseVintageClean03a.nif",
+   "poseSource": null,
+   "placements": [
+    {
+     "ref": "0x000C9A51",
+     "pos": [
+      -80273.2,
+      91013.1,
+      7918.7
+     ],
+     "rot": [
+      -0.001,
+      0.0007,
+      6.1832
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x00028DB2",
+   "edid": "SanctACT_VaseVintageClean03bFlowers",
+   "model": "SetDressing\\PlayerHouseClutterClean\\Vases\\VaseVintageClean03bFlowers.nif",
+   "poseSource": null,
+   "placements": [
+    {
+     "ref": "0x00028DB3",
+     "pos": [
+      -80388.9,
+      91375.2,
+      7909.2
+     ],
+     "rot": [
+      0.0,
+      -0.0,
+      0.4832
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x000F4A93",
+   "edid": "SanctACT_VaseVintageClean03c",
+   "model": "SetDressing\\PlayerHouseClutterClean\\Vases\\VaseVintageClean03c.nif",
+   "poseSource": null,
+   "placements": [
+    {
+     "ref": "0x000C9A52",
+     "pos": [
+      -79692.5,
+      91170.0,
+      7954.1
+     ],
+     "rot": [
+      0.0001,
+      -0.0014,
+      0.9
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x000F4A94",
+   "edid": "SanctACT_VaseVintageClean03d",
+   "model": "SetDressing\\PlayerHouseClutterClean\\Vases\\VaseVintageClean03d.nif",
+   "poseSource": null,
+   "placements": [
+    {
+     "ref": "0x000C9A4B",
+     "pos": [
+      -80474.4,
+      91258.0,
+      7954.1
+     ],
+     "rot": [
+      0.0011,
+      -0.0007,
+      5.6275
+     ]
+    },
+    {
+     "ref": "0x000C9A55",
+     "pos": [
+      -80401.1,
+      90591.5,
+      7954.1
+     ],
+     "rot": [
+      0.001,
+      0.0011,
+      0.0
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x000F4A8B",
+   "edid": "SanctACT_watch",
+   "model": "Props\\watch.nif",
+   "poseSource": "Fallout4.esm_00060E7C",
+   "placements": [
+    {
+     "ref": "0x000B0DC6",
+     "pos": [
+      -80534.9,
+      90521.1,
+      7922.0
+     ],
+     "rot": [
+      -0.0326,
+      -0.0285,
+      2.2051
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x000F4A8A",
+   "edid": "SanctACT_WonderGlue_Clean",
+   "model": "Props\\WonderGlue_Clean.nif",
+   "poseSource": "Fallout4.esm_00059B25",
+   "placements": [
+    {
+     "ref": "0x000B0DEA",
+     "pos": [
+      -80814.5,
+      90760.5,
+      7943.6
+     ],
+     "rot": [
+      -0.0042,
+      0.0002,
+      0.3998
+     ]
+    }
+   ]
+  },
+  {
+   "base": "0x000F799B",
+   "edid": "SanctACT_WoodBox01_Clean",
+   "model": "SetDressing\\ConcMuseum\\WoodBox01_Clean.nif",
+   "poseSource": null,
+   "placements": [
+    {
+     "ref": "0x000F799C",
+     "pos": [
+      -80479.2,
+      91192.0,
+      7856.9
+     ],
+     "rot": [
+      0.0002,
+      0.0015,
+      0.9909
+     ]
+    }
+   ]
+  }
+ ],
+ "affordances": [
+  {
+   "ref": "0x000478D5",
+   "base": "0x0E50C3",
+   "node": "DoorNEW003",
+   "edid": "MQ101PlayerHouseDoorREF",
+   "rule": "blinks while the player is within 400 units, the door is closed, no hand holds it and its activation is free, or blocked for a quest script inside scriptedWindow. MQ101 stage 95 (doorbell) blocks the door with the prompt shown and its alias script opens it on activation (stage 97); opening it by hand activates it the same way.",
+   "scriptedActivation": true,
+   "scriptedWindow": {
+    "quest": "0x01ED86",
+    "edid": "MQ101",
+    "fromStage": 95,
+    "toStage": 97
+   }
+  }
+ ]
+}

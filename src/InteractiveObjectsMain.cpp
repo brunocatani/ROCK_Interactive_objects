@@ -8,7 +8,7 @@
 #include "runtime/WorldInteractionRuntime.h"
 #include "runtime/VaultDoorState.h"
 #include "runtime/BobbleheadRuntime.h"
-#include "runtime/LooseActivatorRuntime.h"
+#include "runtime/PrewarPropRuntime.h"
 #include "runtime/SpinnerRuntime.h"
 
 #include <Windows.h>
@@ -62,7 +62,7 @@ namespace
             rock_interactive_objects::WorldInteractionRuntime::get().connect();
             rock_interactive_objects::BobbleheadRuntime::get().connect();
             rock_interactive_objects::SpinnerRuntime::get().connect();
-            rock_interactive_objects::LooseActivatorRuntime::get().connect();
+            rock_interactive_objects::PrewarPropRuntime::get().connect();
             break;
         case F4SE::MessagingInterface::kGameDataReady:
             runtime.onGameDataReady();
@@ -70,14 +70,14 @@ namespace
             rock_interactive_objects::WorldInteractionRuntime::get().dataReady();
             rock_interactive_objects::BobbleheadRuntime::get().dataReady();
             rock_interactive_objects::SpinnerRuntime::get().dataReady();
-            rock_interactive_objects::LooseActivatorRuntime::get().dataReady();
+            rock_interactive_objects::PrewarPropRuntime::get().dataReady();
             break;
         case F4SE::MessagingInterface::kPreLoadGame:
             rock_interactive_objects::WorldInteractionRuntime::get().invalidate();
             rock_interactive_objects::CryopodRuntime::get().invalidate();
             rock_interactive_objects::BobbleheadRuntime::get().invalidate();
             rock_interactive_objects::SpinnerRuntime::get().invalidate();
-            rock_interactive_objects::LooseActivatorRuntime::get().invalidate();
+            rock_interactive_objects::PrewarPropRuntime::get().invalidate();
             runtime.onPreLoadGame();
             break;
         case F4SE::MessagingInterface::kPostLoadGame:
@@ -85,7 +85,7 @@ namespace
             rock_interactive_objects::CryopodRuntime::get().invalidate();
             rock_interactive_objects::BobbleheadRuntime::get().invalidate();
             rock_interactive_objects::SpinnerRuntime::get().invalidate();
-            rock_interactive_objects::LooseActivatorRuntime::get().invalidate();
+            rock_interactive_objects::PrewarPropRuntime::get().invalidate();
             runtime.onGameSessionReady();
             break;
         case F4SE::MessagingInterface::kNewGame:
@@ -93,7 +93,7 @@ namespace
             rock_interactive_objects::CryopodRuntime::get().invalidate();
             rock_interactive_objects::BobbleheadRuntime::get().invalidate();
             rock_interactive_objects::SpinnerRuntime::get().invalidate();
-            rock_interactive_objects::LooseActivatorRuntime::get().invalidate();
+            rock_interactive_objects::PrewarPropRuntime::get().invalidate();
             rock_interactive_objects::vault_door::revert();
             runtime.onNewGame();
             break;

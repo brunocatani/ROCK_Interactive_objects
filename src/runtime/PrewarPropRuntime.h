@@ -1,6 +1,9 @@
 #pragma once
 #include <ROCK/Animation.h>
 #include <ROCK/Client.h>
+#include <ROCK/Grab.h>
+#include <ROCK/Hands.h>
+#include <ROCK/Storage.h>
 #include <array>
 #include <atomic>
 #include <cstdint>
@@ -8,57 +11,88 @@
 namespace rock_interactive_objects
 {
     /*
-     * Activators that are really loose objects: the pre-war house's coffee
-     * cups (MQ101CoffeeCup, SanctACT_CoffeeCup and its no-activate copy).
-     * Their mesh carries the same dynamic clutter collision as the loose Coffee
-     * Cup, but the reference runs keyframed, and ROCK does not grab keyframed
-     * activators (levers, buttons and the like). When such a reference's 3D
-     * is loaded this runtime switches it to dynamic motion through the
-     * engine's recursive SetMotion, the call ROCK itself makes when it
-     * prepares a grab. From then on it is a normal loose object: ROCK grabs it
-     * with the Coffee Cup's built-in pose (ROCK's alias table), it can be put
-     * back down anywhere and its activation still works.
+     * The pre-war house's props: activators that are really loose objects
+     * (coffee cups, milk bottles, Nuka-Colas, Grognak, dishes, pots, toys...;
+     * data/prewar-props.json lists each placed reference). Each mesh carries
+     * dynamic clutter collision, but the engine runs them keyframed and ROCK
+     * does not grab keyframed activators.
      *
-     * Ownership and final state: the motion type of those references' loaded
-     * 3D. It stays dynamic for that 3D's lifetime; a newly loaded 3D comes
-     * back keyframed and is converted again. Thread: ROCK's game-thread phase
-     * callback; invalidate() only bumps an atomic epoch.
+     * - Waking: a prop stays exactly as placed until a hand comes within
+     *   kWakeMargin of its bound; then the engine's recursive SetMotion (the
+     *   call ROCK makes when it prepares a grab) makes it dynamic, and ROCK
+     *   grabs it as a loose object with its loose twin's built-in pose.
+     * - Carrying: while held, ROCK glows a copy of the prop at its home pose
+     *   (Storage ghost highlight). Within kSeatRadius of home, ROCK's held
+     *   target seats the prop on that pose in the hand.
+     * - Setting down: released while seated, the prop is frozen there
+     *   (keyframed again): it is back home. Released elsewhere it stays a
+     *   loose physical object and can be carried home later. A woken prop left
+     *   untouched at home freezes again once no hand is near.
+     *
+     * - Doors: the front door blinks (pulsing Storage highlight) while the
+     *   player is near, the door is closed, its activation is allowed and no
+     *   hand holds it: it opens by hand there, instead of with a button.
+     *
+     * Home is the prop's pose when it is first seen at its authored position
+     * in this session. A prop already moved when its cell loads (a save made
+     * in the pre-war house) takes its authored position and rotation instead,
+     * with the angle convention measured from the props seen at home.
+     *
+     * Scope: the pre-war worldspace (SanctuaryHillsWorld) only; outside it
+     * nothing is touched. Activation still works, and ROCK never stashes an
+     * activator. Ownership: the motion type of the props' loaded 3D, this
+     * owner's Storage highlights and held targets. A new 3D comes back
+     * keyframed from the engine. Thread: ROCK's game-thread phase callback;
+     * invalidate() only bumps an atomic epoch.
      */
-    class LooseActivatorRuntime final
+    class PrewarPropRuntime final
     {
     public:
-        static LooseActivatorRuntime& get() noexcept;
+        static PrewarPropRuntime& get() noexcept;
         void connect() noexcept;
         void dataReady() noexcept;
         void invalidate() noexcept;
 
     private:
         using Context = rock::api::animation::AnimationPhaseContext;
-        static constexpr std::size_t kMaxConverted = 32;
+        static constexpr std::size_t kMaxProps = 256;
 
-        struct Converted
+        enum class Motion : std::uint8_t { Fixed, Loose };
+
+        struct Prop
         {
-            std::uint32_t ref{};
-            std::uintptr_t root{};  // Identity only; never dereferenced.
+            float home[13]{};           // rotate rows, translate, scale (world)
+            bool haveHome{};
+            std::uintptr_t root{};      // Identity of the loaded 3D; never dereferenced.
+            Motion motion{ Motion::Fixed };
+            rock::api::Hand holder{ rock::api::Hand::None };
+            bool seated{};
+            bool targetSet{};
+            float idleSeconds{};
         };
 
         static void ROCK_CALL callback(const Context*, void*) noexcept;
         void phase(const Context&);
-        void consider(std::uint32_t ref);
+        void updateDoors(const rock::api::Sample& sample, const std::array<std::uint32_t, 2>& heldRef);
+        void leave() noexcept;
         void clear() noexcept;
 
         rock::api::Client client_;
         const rock::api::animation::Api* animation_{};
+        const rock::api::hands::Api* hands_{};
+        const rock::api::grab::Api* grab_{};
+        const rock::api::storage::Api* storage_{};
         std::uint64_t callbackToken_{};
         std::atomic_bool ready_{};
         std::atomic<std::uint64_t> epoch_{ 1 };
         std::uint64_t seenEpoch_{};
         std::uint64_t lastFrame_{};
-        std::uint64_t failureFrame_{};
-        std::array<Converted, kMaxConverted> converted_{};
-        std::uint32_t cell_{};
-        std::size_t scanCursor_{};
-        double scanDelay_{};
+        std::array<Prop, kMaxProps> props_{};
+        std::array<bool, 8> doorLit_{};
+        bool inside_{};
         bool nativeVerified_{};
+        int angleConvention_{ -1 };
+        std::array<double, 24> conventionError_{};
+        std::uint32_t conventionSamples_{};
     };
 }

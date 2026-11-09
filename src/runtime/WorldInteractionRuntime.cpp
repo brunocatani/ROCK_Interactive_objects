@@ -1,4 +1,5 @@
 #include "WorldInteractionRuntime.h"
+#include "PrewarPropData.h"
 #include "VaultConsoleAction.h"
 #include "VaultDoorState.h"
 #include "WorldProfileData.h"
@@ -261,7 +262,7 @@ void WorldInteractionRuntime::activate(const Target& target,bool open) {
         ownActivation=true;
         const auto result=native_runtime::guardedInvoke([](void* value) noexcept {auto& a=*static_cast<Action*>(value);auto* ref=RE::TESForm::GetFormByID<RE::TESObjectREFR>(a.ref);auto* player=RE::PlayerCharacter::GetSingleton();if(!allows(ref,*a.profile)||reinterpret_cast<std::uintptr_t>(ref->Get3D())!=a.root||!player)return;
             const auto delta=ref->GetPosition()-player->GetPosition();if(delta.x*delta.x+delta.y*delta.y+delta.z*delta.z>a.profile->discoveryRadius*a.profile->discoveryRadius)return;
-            const auto base=REL::Module::get().base();using Blocked=bool(*)(RE::TESObjectREFR*);if(reinterpret_cast<Blocked>(base+0x3F49E0)(ref))return;
+            const auto base=REL::Module::get().base();using Blocked=bool(*)(RE::TESObjectREFR*);if(reinterpret_cast<Blocked>(base+0x3F49E0)(ref)&&!prewar::authored::scriptedActivation(a.ref))return;
             if(ref->GetObjectReference()->Is(RE::ENUM_FORM_ID::kDOOR)){using State=std::uint32_t(*)(RE::TESObjectREFR*);const auto s=reinterpret_cast<State>(base+0x14A5E0)(ref);if(s==(a.open?1u:3u)){a.accepted=true;return;}if(s!=(a.open?3u:1u))return;}
             using Activate=bool(*)(RE::TESObjectREFR*,RE::TESObjectREFR*,RE::TESBoundObject*,std::int32_t,bool,bool,bool);
             a.accepted=reinterpret_cast<Activate>(base+0x3F4A60)(ref,RE::PlayerCharacter::GetSingleton(),nullptr,1,false,false,false);
@@ -342,7 +343,7 @@ void WorldInteractionRuntime::phase(const Context& c) {
         query.referenceFormId=t.ref;api::grab::ReferenceInteraction info{};
         const auto referenceStatus=grab_->queryReferenceInteraction(client_.owner(),&query,&info);
         const bool reusable=t.profile->kind==world::Kind::CoveredButton&&vault_console::repeatReady(t.ref);
-        if(referenceStatus!=api::Status::Ok||(info.activationBlocked&&!reusable)||info.furnitureInUse){
+        if(referenceStatus!=api::Status::Ok||(info.activationBlocked&&!reusable&&!prewar::authored::scriptedActivation(t.ref))||info.furnitureInUse){
             if(diagnose)logger::info("World target admission rejected ref={:08X} status={} flags={:X} blocked={} inUse={}",t.ref,static_cast<unsigned>(referenceStatus),info.flags,info.activationBlocked,info.furnitureInUse);
             if(!t.pending||t.profile->kind==world::Kind::Pump){t.manual=false;t.settle={};t.velocity={};}
             continue;

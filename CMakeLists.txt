@@ -76,6 +76,11 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
 execute_process(COMMAND "${Python3_EXECUTABLE}" "${ROOT_DIR}/tools/build_spinner_profiles.py"
   "${ROOT_DIR}/data/spinner-profiles.json" "${BUILD_DIR}/include/SpinnerProfileData.h"
   COMMAND_ERROR_IS_FATAL ANY)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+  "${ROOT_DIR}/data/prewar-props.json" "${ROOT_DIR}/tools/build_prewar_props.py")
+execute_process(COMMAND "${Python3_EXECUTABLE}" "${ROOT_DIR}/tools/build_prewar_props.py"
+  "${ROOT_DIR}/data/prewar-props.json" "${BUILD_DIR}/include/PrewarPropData.h"
+  COMMAND_ERROR_IS_FATAL ANY)
 
 set(CORE_HEADERS
   "${SOURCE_DIR}/mechanism/BobbleheadSpring.h"
@@ -155,8 +160,8 @@ target_compile_options(ROCKInteractiveObjectsRuntimeSupport PRIVATE
 add_library(${PROJECT_NAME} SHARED
   "${SOURCE_DIR}/runtime/BobbleheadRuntime.cpp"
   "${SOURCE_DIR}/runtime/BobbleheadRuntime.h"
-  "${SOURCE_DIR}/runtime/LooseActivatorRuntime.cpp"
-  "${SOURCE_DIR}/runtime/LooseActivatorRuntime.h"
+  "${SOURCE_DIR}/runtime/PrewarPropRuntime.cpp"
+  "${SOURCE_DIR}/runtime/PrewarPropRuntime.h"
   "${SOURCE_DIR}/runtime/PresentedHandPoints.cpp"
   "${SOURCE_DIR}/runtime/PresentedHandPoints.h"
   "${SOURCE_DIR}/runtime/SpinnerRuntime.cpp"
