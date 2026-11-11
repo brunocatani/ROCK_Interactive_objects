@@ -9,10 +9,6 @@
 #include <memory>
 #include <atomic>
 
-// CommonLib declares this destructor without a definition. This consumer owns
-// the callback and its allocation; the base contains only its intrusive count.
-RE::BSScript::IStackCallbackFunctor::~IStackCallbackFunctor() = default;
-
 namespace rock_interactive_objects::vault_console {
 namespace {
 using VM=RE::BSScript::IVirtualMachine;
