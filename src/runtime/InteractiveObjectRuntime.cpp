@@ -1995,11 +1995,8 @@ namespace rock_interactive_objects
                     snapshot.sample.skeletonGeneration ||
                 providerState.providerGeneration !=
                     snapshot.sample.providerGeneration ||
-                // ROCK stamps the collision generation when a hand
-                // acts on the target; an armed, untouched state has 0.
-                (providerState.collisionGeneration != 0 &&
-                    providerState.collisionGeneration !=
-                        snapshot.collisionGeneration)) {
+                providerState.collisionGeneration !=
+                    snapshot.collisionGeneration) {
                 requestRescan(RescanReason::StateGeneration);
                 continue;
             }
