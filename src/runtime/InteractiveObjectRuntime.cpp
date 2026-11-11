@@ -1,6 +1,7 @@
 #include "runtime/InteractiveObjectRuntime.h"
 
 #include "mechanism/CuratedCatalog.h"
+#include "runtime/AuthoredScene.h"
 #include "runtime/CompatibilityLoader.h"
 #include "runtime/NativeCollisionResolver.h"
 #include "runtime/NativeRuntimeGuard.h"
@@ -1610,8 +1611,12 @@ namespace rock_interactive_objects
                         reference->GetFormID(),
                         definition.movingNode);
                 }
+                // CommonLib's GetObjectByName is flat slot 0x2E, a bare
+                // RET in FO4VR that leaves the result undefined.
                 auto* movingNode =
-                    root->GetObjectByName(nodeName);
+                    authored_scene::find(
+                        root,
+                        definition.movingNode);
                 if (!movingNode || !movingNode->parent) {
                     ++scan.missingNodeCount;
                     continue;
@@ -3217,9 +3222,14 @@ namespace rock_interactive_objects
             out = {};
             return false;
         }
+        const char* movingNodeName =
+            tracked.movingNodeName.c_str();
         out.movingNode =
-            root->GetObjectByName(
-                tracked.movingNodeName);
+            movingNodeName ?
+                authored_scene::find(
+                    root,
+                    movingNodeName) :
+                nullptr;
         if (!out.movingNode) {
             out = {};
             return false;
