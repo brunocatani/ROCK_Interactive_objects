@@ -899,6 +899,7 @@ namespace rock_interactive_objects
                 "remains active.");
         }
 
+        _modelPathClasses.clear();
         const auto indexStatus =
             _catalogIndex.build(
                 mechanism::curatedCatalog());
@@ -1400,6 +1401,37 @@ namespace rock_interactive_objects
         return true;
     }
 
+    InteractiveObjectRuntime::ModelPathClass
+    InteractiveObjectRuntime::classifyModelPath(
+        const std::string_view modelPath,
+        const std::span<const mechanism::MechanismDefinition>
+            definitions) noexcept
+    {
+        if (const auto found =
+                _modelPathClasses.find(modelPath);
+            found != _modelPathClasses.end()) {
+            return found->second;
+        }
+        const ModelPathClass computed{
+            relevantMechanismModelPath(modelPath),
+            _catalogIndex.candidates(
+                modelPath,
+                definitions)
+        };
+        // Storing is an optimization: a full or failed store still answers.
+        try {
+            if (_modelPathClasses.size() >=
+                kMaximumCachedModelPaths) {
+                _modelPathClasses.clear();
+            }
+            _modelPathClasses.emplace(
+                std::string{ modelPath },
+                computed);
+        } catch (...) {
+        }
+        return computed;
+    }
+
     void InteractiveObjectRuntime::rebuildCurrentCellMechanisms(
         const RockFrame&
             snapshot)
@@ -1461,7 +1493,9 @@ namespace rock_interactive_objects
                 continue;
             }
 
-            if (relevantMechanismModelPath(modelPath)) {
+            const auto pathClass =
+                classifyModelPath(modelPath, definitions);
+            if (pathClass.relevant) {
                 ++scan.relevantModelCount;
                 if (relevantModelCount <
                     relevantModels.size()) {
@@ -1480,10 +1514,7 @@ namespace rock_interactive_objects
                 }
             }
 
-            const auto candidates =
-                _catalogIndex.candidates(
-                    modelPath,
-                    definitions);
+            const auto& candidates = pathClass.candidates;
             if (candidates.count == 0) {
                 continue;
             }

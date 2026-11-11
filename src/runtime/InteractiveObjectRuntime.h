@@ -18,6 +18,11 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <unordered_map>
 
 namespace F4SE
 {
@@ -263,6 +268,39 @@ namespace rock_interactive_objects
         std::array<FrameResolution, kMaximumTrackedMechanisms>
             _frameResolutions{};
         bool _frameResolutionsActive{ false };
+        /*
+         * What a model path means to the scan: whether it is one of the
+         * logged model families, and which catalogue definitions it names.
+         * Both depend only on the path text and the catalogue index. The
+         * periodic rescan walks every reference of the cell, so each
+         * distinct path is classified once and looked up by its full text
+         * afterwards. Emptied with the catalogue index and when it reaches
+         * kMaximumCachedModelPaths. Owner frame thread only.
+         */
+        struct ModelPathClass
+        {
+            bool relevant{ false };
+            mechanism::CatalogCandidates candidates{};
+        };
+        struct ModelPathHash
+        {
+            using is_transparent = void;
+            [[nodiscard]] std::size_t operator()(
+                const std::string_view text) const noexcept
+            {
+                return std::hash<std::string_view>{}(text);
+            }
+        };
+        static constexpr std::size_t kMaximumCachedModelPaths = 4096;
+        [[nodiscard]] ModelPathClass classifyModelPath(
+            std::string_view modelPath,
+            std::span<const mechanism::MechanismDefinition>
+                definitions) noexcept;
+        std::unordered_map<std::string,
+            ModelPathClass,
+            ModelPathHash,
+            std::equal_to<>>
+            _modelPathClasses{};
         mechanism::CatalogIndex _catalogIndex{};
         mechanism::CompatibilityPolicy
             _compatibilityPolicy{};
