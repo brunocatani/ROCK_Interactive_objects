@@ -1185,6 +1185,29 @@ namespace rock_interactive_objects
             cellChanged || periodicRescan) {
             rebuildCurrentCellMechanisms(snapshot);
             _forceRescan = false;
+            ++_rescansInWindow;
+        }
+        constexpr std::uint32_t kRescanReportFrames = 300;
+        if (_callbackFrameCounter % kRescanReportFrames == 0) {
+            // The periodic rescan alone accounts for one in thirty frames.
+            if (_rescansInWindow >
+                2 * kRescanReportFrames / kRescanIntervalFrames) {
+                const auto& r = _rescanRequests;
+                logger::warn(
+                    "Mechanism rescans ran on {} of {} frames: "
+                    "stateGeneration={} providerInvalidated={} "
+                    "takeoverResolve={} semanticDispatchResolve={} "
+                    "publishResolve={} publishBodyOrParent={} "
+                    "poseResolve={} semanticRequestResolve={} "
+                    "lastResolveFailure='{}' tracked={}.",
+                    _rescansInWindow,
+                    kRescanReportFrames,
+                    r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7],
+                    _lastResolveFailure,
+                    _trackedCount);
+            }
+            _rescansInWindow = 0;
+            _rescanRequests = {};
         }
 
         _lastCellIdentity = cellIdentity;
@@ -1974,7 +1997,7 @@ namespace rock_interactive_objects
                     snapshot.sample.providerGeneration ||
                 providerState.collisionGeneration !=
                     snapshot.collisionGeneration) {
-                _forceRescan = true;
+                requestRescan(RescanReason::StateGeneration);
                 continue;
             }
             for (std::size_t trackedIndex = 0;
@@ -2101,7 +2124,7 @@ namespace rock_interactive_objects
                         Invalidated:
                     static_cast<void>(
                         tracked.state.yieldToNative());
-                    _forceRescan = true;
+                    requestRescan(RescanReason::ProviderInvalidated);
                     break;
                 case rock::api::touch::TouchGrabPhase::Armed:
                 case rock::api::touch::TouchGrabPhase::Inactive:
@@ -2263,7 +2286,7 @@ namespace rock_interactive_objects
 
             ResolvedMechanism resolved{};
             if (!resolveTracked(tracked, resolved)) {
-                _forceRescan = true;
+                requestRescan(RescanReason::TakeoverResolve);
                 continue;
             }
             const auto pose =
@@ -2414,7 +2437,7 @@ namespace rock_interactive_objects
                 resolved.reference->GetFormID() !=
                     request.referenceFormId) {
                 tracked.nativeSemanticRequest.cancel();
-                _forceRescan = true;
+                requestRescan(RescanReason::SemanticDispatchResolve);
                 logger::error(
                     "Native semantic request cancelled "
                     "because its live reference could not be "
@@ -2628,12 +2651,12 @@ namespace rock_interactive_objects
 
             ResolvedMechanism resolved{};
             if (!resolveTracked(tracked, resolved)) {
-                _forceRescan = true;
+                requestRescan(RescanReason::PublishResolve);
                 continue;
             }
             if (resolved.bodyId != tracked.bodyId ||
                 !resolved.movingNode->parent) {
-                _forceRescan = true;
+                requestRescan(RescanReason::PublishBodyOrParent);
                 continue;
             }
             const auto& definition =
@@ -2768,7 +2791,7 @@ namespace rock_interactive_objects
 
             ResolvedMechanism resolved{};
             if (!resolveTracked(tracked, resolved)) {
-                _forceRescan = true;
+                requestRescan(RescanReason::PoseResolve);
                 continue;
             }
             const auto pose =
@@ -2966,7 +2989,7 @@ namespace rock_interactive_objects
         ResolvedMechanism resolved{};
         if (!resolveTracked(tracked, resolved) ||
             !resolved.reference) {
-            _forceRescan = true;
+            requestRescan(RescanReason::SemanticRequestResolve);
             return;
         }
         auto* player =
@@ -3214,11 +3237,13 @@ namespace rock_interactive_objects
         out.reference = tracked.referenceHandle.get();
         if (!referenceAllowsPhysicalMechanism(
                 out.reference.get())) {
+            _lastResolveFailure = "reference";
             out = {};
             return false;
         }
         auto* root = out.reference->Get3D();
         if (!root) {
+            _lastResolveFailure = "no-3d";
             out = {};
             return false;
         }
@@ -3231,6 +3256,7 @@ namespace rock_interactive_objects
                     movingNodeName) :
                 nullptr;
         if (!out.movingNode) {
+            _lastResolveFailure = "moving-node";
             out = {};
             return false;
         }
@@ -3244,6 +3270,10 @@ namespace rock_interactive_objects
             reinterpret_cast<std::uintptr_t>(
                 out.collisionObject) !=
                 tracked.collisionObjectIdentity) {
+            _lastResolveFailure =
+                !out.collisionObject ? "collision-object" :
+                out.bodyId == kInvalidBodyId ? "body-id" :
+                "collision-identity";
             out = {};
             return false;
         }

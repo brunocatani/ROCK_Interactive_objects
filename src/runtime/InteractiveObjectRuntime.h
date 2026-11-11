@@ -343,6 +343,33 @@ namespace rock_interactive_objects
         bool _activationSinkRegistered{ false };
         bool _frameCallbackRegistered{ false };
         bool _forceRescan{ true };
+        /*
+         * A rescan walks every reference in the cell, so one requested on
+         * most frames is a fault. These count who asked, for the rate-limited
+         * report in onProviderFrame.
+         */
+        enum class RescanReason : std::uint8_t
+        {
+            StateGeneration,
+            ProviderInvalidated,
+            TakeoverResolve,
+            SemanticDispatchResolve,
+            PublishResolve,
+            PublishBodyOrParent,
+            PoseResolve,
+            SemanticRequestResolve,
+            Count
+        };
+        void requestRescan(RescanReason reason) noexcept
+        {
+            _forceRescan = true;
+            ++_rescanRequests[static_cast<std::size_t>(reason)];
+        }
+        std::array<std::uint32_t,
+            static_cast<std::size_t>(RescanReason::Count)>
+            _rescanRequests{};
+        std::uint32_t _rescansInWindow{ 0 };
+        mutable const char* _lastResolveFailure{ "none" };
         bool _targetsPublished{ false };
         bool _scanOverflowLogged{ false };
         bool _hasScanSummary{ false };
