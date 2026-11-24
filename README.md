@@ -32,12 +32,12 @@ Every object is matched by its model and base record, so it works wherever the g
 
 ## Install
 
-ROCK Interactive Objects has no release yet. This README describes current source.
+Install the zip from [Releases](https://github.com/brunocatani/ROCK_Interactive_objects/releases/latest) with your mod manager.
 
 ### Requirements
 
 - Fallout 4 VR `1.2.72.0` and [F4SEVR](https://f4se.silverlock.org/). The plugin refuses any other game version.
-- [ROCK](https://github.com/brunocatani/ROCK) 1.0 with its requirements. Without ROCK, or with a ROCK older than the one this build was made for, the addon stays off and the game keeps running.
+- [ROCK](https://github.com/brunocatani/ROCK) 1.0.4 or newer with its requirements. Without ROCK, or with a ROCK older than the one this build was made for, the addon stays off and the game keeps running.
 
 ### Files
 
