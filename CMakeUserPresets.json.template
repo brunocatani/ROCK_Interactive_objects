@@ -6,8 +6,10 @@
       "inherits": "fast",
       "cacheVariables": {
         "POST_BUILD_COPY_PLUGIN": true,
-        "COPY_PLUGIN_BASE_PATH": "D:/FO4/mods/ROCK_Interactive_objects",
-        "COMMON_LIB_F4VR_PATH": "F:/fo4dev/PROJECT_ROCK_V2/libraries_and_tools/CommonLibF4VR"
+        "COPY_PLUGIN_BASE_PATH": "D:/path/to/mods/ROCK_Interactive_objects",
+        "COMMON_LIB_F4VR_PATH": "D:/path/to/CommonLibF4VR",
+        "ROCK_INCLUDE_DIR": "D:/path/to/ROCK/include",
+        "RPS_FRAMEWORK_INCLUDE_DIR": "D:/path/to/RPS_Framework/include"
       }
     }
   ]
