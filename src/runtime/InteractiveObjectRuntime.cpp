@@ -69,6 +69,25 @@ namespace rock_interactive_objects
                 NativeOpenState::None;
         }
 
+        void snapNativeOpenState(
+            RE::TESObjectREFR* reference,
+            const bool open) noexcept
+        {
+            /*
+             * FO4VR 1.2.72 ID 895942 / RVA 0x14A350 is
+             * BGSOpenCloseForm::SetOpenState(TESObjectREFR*, bool open,
+             * bool snap). Snap ends the clip at its last pose; without it
+             * the clip plays from the other end.
+             */
+            using SetOpenState = bool (*)(
+                RE::TESObjectREFR*,
+                bool,
+                bool);
+            static REL::Relocation<SetOpenState>
+                setOpenState{ REL::ID(895942) };
+            setOpenState(reference, open, true);
+        }
+
         [[nodiscard]] bool nativeStateAlreadyMatches(
             const NativeOpenState state,
             const bool desiredOpen) noexcept
@@ -2359,6 +2378,28 @@ namespace rock_interactive_objects
                 continue;
             }
 
+            /*
+             * Activating an open container never closes it; the game does
+             * that when its menu closes.
+             */
+            const auto* base =
+                resolved.reference->GetObjectReference();
+            if (!request.desiredOpen &&
+                base &&
+                base->GetFormType() ==
+                    RE::ENUM_FORM_ID::kCONT) {
+                snapNativeOpenState(
+                    resolved.reference.get(),
+                    false);
+                clearFrameResolutions();
+                tracked.nativeSemanticRequest.
+                    completeWithoutDispatch();
+                logger::info(
+                    "Native container closed form=0x{:08X}.",
+                    request.referenceFormId);
+                continue;
+            }
+
             _selfDispatchActivatorFormId.store(
                 request.actionRefFormId,
                 std::memory_order_relaxed);
@@ -2447,6 +2488,10 @@ namespace rock_interactive_objects
                 tracked.nativeSemanticRequest.cancel();
                 continue;
             }
+            // The hand already moved the part to this end.
+            snapNativeOpenState(
+                resolved.reference.get(),
+                request.desiredOpen);
             logger::info(
                 "Native semantic ActivateRef accepted "
                 "form=0x{:08X} desired={}; activation event "

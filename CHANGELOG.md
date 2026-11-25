@@ -9,8 +9,10 @@
   when released. A turned object used a hinge beside it and swung back the other
   way.
 - A drawer's front moves with the hand while it is held.
-- Opening a door or drawer to its stop no longer takes it out of the hand; the
-  game is told when the hand lets go.
+- Opening a door or drawer to its stop no longer takes it out of the hand. The
+  game's open or closed state changes when the hand lets go there, without
+  replaying the opening animation, and pushing a drawer shut closes it for the
+  game too.
 
 ## 0.8.0
 
