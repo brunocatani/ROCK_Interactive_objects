@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Refrigerator doors and file cabinet drawers turn and slide around their real
+  hinge and rail wherever the object stands, and keep the way they were opened
+  when released. A turned object used a hinge beside it and swung back the other
+  way.
+- A drawer's front moves with the hand while it is held.
+- Opening a door or drawer to its stop no longer takes it out of the hand; the
+  game is told when the hand lets go.
+
 ## 0.8.0
 
 First release.

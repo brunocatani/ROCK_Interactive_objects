@@ -680,8 +680,8 @@ namespace
             state.beginPlayerDrive(0.25),
             "player can acquire a finite mechanism state");
         check(
-            !state.shouldApplyPlayerPose(),
-            "ROCK remains the only scene writer during physical drive");
+            state.shouldApplyPlayerPose(),
+            "a held mechanism's node follows the provider coordinate");
         check(
             state.applyPlayerTarget(0.75, 1.25),
             "player drive accepts provider-authoritative state");

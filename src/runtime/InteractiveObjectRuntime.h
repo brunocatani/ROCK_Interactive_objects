@@ -211,7 +211,7 @@ namespace rock_interactive_objects
         void publishTargets(
             const RockFrame&
                 snapshot) noexcept;
-        void applyLatchedPoses() noexcept;
+        void applyPlayerPoses() noexcept;
         void recordSemanticUpdate(
             TrackedMechanism& tracked,
             const mechanism::SemanticUpdate& update) noexcept;

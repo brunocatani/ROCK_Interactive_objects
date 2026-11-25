@@ -93,11 +93,10 @@ namespace rock_interactive_objects::mechanism
     bool MechanismState::shouldApplyPlayerPose() const noexcept
     {
         /*
-         * ROCK owns both the collider and the live scene transform while the
-         * mechanism is physically held. The addon becomes the scene writer
-         * only after ROCK publishes the latched coordinate and has restored
-         * the target's original keyframed motion.
+         * ROCK moves the collision body while it is held. The visible node can
+         * be that body's parent (a drawer's collision sits on a child), so the
+         * addon poses the node from ROCK's coordinate while held and after.
          */
-        return authority_ == MechanismAuthority::PlayerLatched;
+        return authority_ != MechanismAuthority::Native;
     }
 }

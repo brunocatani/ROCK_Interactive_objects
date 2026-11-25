@@ -239,125 +239,17 @@ namespace rock_interactive_objects
                            VisualWriteAllowed);
         }
 
-        [[nodiscard]] mechanism::Quat quaternionFromMatrix(
-            const RE::NiMatrix3& matrix) noexcept
-        {
-            const double m00 = matrix[0].x;
-            const double m01 = matrix[0].y;
-            const double m02 = matrix[0].z;
-            const double m10 = matrix[1].x;
-            const double m11 = matrix[1].y;
-            const double m12 = matrix[1].z;
-            const double m20 = matrix[2].x;
-            const double m21 = matrix[2].y;
-            const double m22 = matrix[2].z;
-
-            mechanism::Quat result{};
-            const double trace = m00 + m11 + m22;
-            if (trace > 0.0) {
-                const double scale =
-                    std::sqrt(trace + 1.0) * 2.0;
-                if (scale <= mechanism::kMathEpsilon) {
-                    return {};
-                }
-                result.w = 0.25 * scale;
-                result.x = (m21 - m12) / scale;
-                result.y = (m02 - m20) / scale;
-                result.z = (m10 - m01) / scale;
-            } else if (m00 > m11 && m00 > m22) {
-                const double scale =
-                    std::sqrt(
-                        std::max(
-                            0.0,
-                            1.0 + m00 - m11 - m22)) *
-                    2.0;
-                if (scale <= mechanism::kMathEpsilon) {
-                    return {};
-                }
-                result.w = (m21 - m12) / scale;
-                result.x = 0.25 * scale;
-                result.y = (m01 + m10) / scale;
-                result.z = (m02 + m20) / scale;
-            } else if (m11 > m22) {
-                const double scale =
-                    std::sqrt(
-                        std::max(
-                            0.0,
-                            1.0 + m11 - m00 - m22)) *
-                    2.0;
-                if (scale <= mechanism::kMathEpsilon) {
-                    return {};
-                }
-                result.w = (m02 - m20) / scale;
-                result.x = (m01 + m10) / scale;
-                result.y = 0.25 * scale;
-                result.z = (m12 + m21) / scale;
-            } else {
-                const double scale =
-                    std::sqrt(
-                        std::max(
-                            0.0,
-                            1.0 + m22 - m00 - m11)) *
-                    2.0;
-                if (scale <= mechanism::kMathEpsilon) {
-                    return {};
-                }
-                result.w = (m10 - m01) / scale;
-                result.x = (m02 + m20) / scale;
-                result.y = (m12 + m21) / scale;
-                result.z = 0.25 * scale;
-            }
-            mechanism::Quat normalized{};
-            return mechanism::tryNormalize(result, normalized) ?
-                normalized :
-                mechanism::Quat{};
-        }
-
-        [[nodiscard]] RE::NiMatrix3 matrixFromQuaternion(
-            const mechanism::Quat& value) noexcept
-        {
-            mechanism::Quat q{};
-            if (!mechanism::tryNormalize(value, q)) {
-                RE::NiMatrix3 identity{};
-                identity.MakeIdentity();
-                return identity;
-            }
-
-            const double xx = q.x * q.x;
-            const double yy = q.y * q.y;
-            const double zz = q.z * q.z;
-            const double xy = q.x * q.y;
-            const double xz = q.x * q.z;
-            const double yz = q.y * q.z;
-            const double wx = q.w * q.x;
-            const double wy = q.w * q.y;
-            const double wz = q.w * q.z;
-            return RE::NiMatrix3{
-                static_cast<float>(1.0 - 2.0 * (yy + zz)),
-                static_cast<float>(2.0 * (xy - wz)),
-                static_cast<float>(2.0 * (xz + wy)),
-                0.0f,
-                static_cast<float>(2.0 * (xy + wz)),
-                static_cast<float>(1.0 - 2.0 * (xx + zz)),
-                static_cast<float>(2.0 * (yz - wx)),
-                0.0f,
-                static_cast<float>(2.0 * (xz - wy)),
-                static_cast<float>(2.0 * (yz + wx)),
-                static_cast<float>(1.0 - 2.0 * (xx + yy)),
-                0.0f
-            };
-        }
-
         [[nodiscard]] mechanism::Pose poseFromLocal(
             const RE::NiTransform& local) noexcept
         {
+            const auto frame = authored_scene::read(local);
             return {
                 {
                     local.translate.x,
                     local.translate.y,
                     local.translate.z
                 },
-                quaternionFromMatrix(local.rotate)
+                frame ? frame->rotation : mechanism::Quat{}
             };
         }
 
@@ -470,46 +362,6 @@ namespace rock_interactive_objects
                        left.rotation,
                        right.rotation) <=
                        kNativeStableRotationRadians;
-        }
-
-        [[nodiscard]] RE::NiPoint3 worldPoint(
-            const RE::NiTransform& parentWorld,
-            const mechanism::Vec3& localPoint) noexcept
-        {
-            const RE::NiPoint3 local{
-                static_cast<float>(localPoint.x),
-                static_cast<float>(localPoint.y),
-                static_cast<float>(localPoint.z)
-            };
-            return parentWorld.translate +
-                   parentWorld.rotate *
-                       (local * parentWorld.scale);
-        }
-
-        [[nodiscard]] bool worldDirection(
-            const RE::NiTransform& parentWorld,
-            const mechanism::Vec3& localDirection,
-            RE::NiPoint3& out) noexcept
-        {
-            const RE::NiPoint3 local{
-                static_cast<float>(localDirection.x),
-                static_cast<float>(localDirection.y),
-                static_cast<float>(localDirection.z)
-            };
-            const auto rotated = parentWorld.rotate * local;
-            const float magnitudeSquared =
-                rotated.x * rotated.x +
-                rotated.y * rotated.y +
-                rotated.z * rotated.z;
-            if (!std::isfinite(magnitudeSquared) ||
-                magnitudeSquared <= 1.0e-8f) {
-                out = {};
-                return false;
-            }
-            const float inverseMagnitude =
-                1.0f / std::sqrt(magnitudeSquared);
-            out = rotated * inverseMagnitude;
-            return true;
         }
 
         struct SceneObjectReadContext
@@ -1232,7 +1084,7 @@ namespace rock_interactive_objects
         expireNativeSemanticRequests();
         advanceLatchedSemantics(snapshot);
         if (frameAllowsSceneWrites(snapshot)) {
-            applyLatchedPoses();
+            applyPlayerPoses();
         }
         publishTargets(snapshot);
     }
@@ -2155,6 +2007,21 @@ namespace rock_interactive_objects
                     recordSemanticUpdate(
                         tracked,
                         semanticUpdate);
+                    if (providerState.phase ==
+                            rock::api::touch::TouchGrabPhase::
+                                    Latched &&
+                        tracked.semantic.settled()) {
+                        // Settled while it was still held.
+                        stageNativeSemanticRequest(
+                            tracked,
+                            {
+                                .kind = mechanism::SemanticEventKind::
+                                    EndpointSettled,
+                                .detentIndex =
+                                    tracked.semantic.activeDetent(),
+                                .q = q
+                            });
+                    }
                     persistTracked(tracked);
                 } else if (
                     providerState.phase ==
@@ -2667,17 +2534,18 @@ namespace rock_interactive_objects
                     mechanism::MechanismKind::Prismatic) {
                 continue;
             }
-            const auto pivot = worldPoint(
-                resolved.movingNode->parent->world,
-                definition.geometry.
-                    closedOriginOrPivotInParent);
-            RE::NiPoint3 axis{};
-            if (!worldDirection(
-                    resolved.movingNode->parent->world,
-                    definition.geometry.axisInParent,
-                    axis)) {
+            const auto parent = authored_scene::read(
+                resolved.movingNode->parent->world);
+            if (!parent) {
                 continue;
             }
+            const auto pivot = cryo::point(
+                *parent,
+                definition.geometry.
+                    closedOriginOrPivotInParent);
+            const auto axis = mechanism::rotateVector(
+                parent->rotation,
+                definition.geometry.axisInParent);
 
             auto& target = targets[targetCount++];
             target.targetId = tracked.targetId;
@@ -2722,14 +2590,14 @@ namespace rock_interactive_objects
             target.providerGeneration =
                 snapshot.sample.providerGeneration;
             target.pivotWorldGame = {
-                pivot.x,
-                pivot.y,
-                pivot.z
+                static_cast<float>(pivot.x),
+                static_cast<float>(pivot.y),
+                static_cast<float>(pivot.z)
             };
             target.axisWorldGame = {
-                axis.x,
-                axis.y,
-                axis.z
+                static_cast<float>(axis.x),
+                static_cast<float>(axis.y),
+                static_cast<float>(axis.z)
             };
             target.minimumCoordinate =
                 static_cast<float>(
@@ -2773,7 +2641,7 @@ namespace rock_interactive_objects
         _targetsPublished = targetCount != 0;
     }
 
-    void InteractiveObjectRuntime::applyLatchedPoses() noexcept
+    void InteractiveObjectRuntime::applyPlayerPoses() noexcept
     {
         const auto definitions =
             mechanism::curatedCatalog();
@@ -2801,13 +2669,13 @@ namespace rock_interactive_objects
                 continue;
             }
 
-            resolved.movingNode->local.translate = {
-                static_cast<float>(pose->translation.x),
-                static_cast<float>(pose->translation.y),
-                static_cast<float>(pose->translation.z)
-            };
-            resolved.movingNode->local.rotate =
-                matrixFromQuaternion(pose->rotation);
+            authored_scene::assign(
+                resolved.movingNode->local,
+                {
+                    pose->translation,
+                    pose->rotation,
+                    resolved.movingNode->local.scale
+                });
             RE::NiUpdateData update{};
             resolved.movingNode->UpdateTransforms(update);
         }
@@ -2937,6 +2805,10 @@ namespace rock_interactive_objects
             tracked.nativeTakeoverRequested ||
             tracked.nativeTakeoverActive ||
             tracked.nativeSemanticRequest.active() ||
+            // A takeover makes ROCK let go, so it waits for the hand.
+            tracked.state.authority() ==
+                mechanism::MechanismAuthority::
+                    PlayerDriven ||
             tracked.definitionIndex >=
                 definitions.size()) {
             return;
