@@ -4,6 +4,11 @@
 #include "mechanism/CuratedCatalog.h"
 #include "support/Logger.h"
 
+#include <RE/Bethesda/TESDataHandler.h>
+#include <RE/Bethesda/TESFile.h>
+#include <RE/Bethesda/TESForms.h>
+#include <RPS/Runtime/SavedForm.h>
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -34,8 +39,18 @@ namespace rock_interactive_objects
 
         constexpr std::uint32_t kStateRecordType =
             makeFourCharacterCode('I', 'O', 'S', 'T');
-        constexpr std::uint32_t kStateRecordVersion = 1;
+        // Version 2: each entry is followed by its reference as a saved form
+        // (plugin and local ID), which the load resolves instead of the raw
+        // referenceFormId. Version 1 held only the raw ID, resolved through F4SE.
+        constexpr std::uint32_t kStateRecordVersion = 2;
+        constexpr std::uint32_t kStateRecordVersionRawIds = 1;
         constexpr std::uint32_t kStateSchemaVersion = 1;
+        // Entries dropped on a load are named one by one up to this many.
+        constexpr std::size_t kDroppedLogLines = 8;
+
+        namespace saved_forms = RPS::Runtime::SavedForms;
+        using SavedFormDirectory =
+            saved_forms::EngineFormDirectory<RE::TESDataHandler, RE::TESForm>;
 
         enum PersistentSemanticFlag : std::uint8_t
         {
@@ -225,6 +240,17 @@ namespace rock_interactive_objects
         }
         captureTrackedPersistence();
 
+        auto* handler = RE::TESDataHandler::GetSingleton();
+        if (!handler) {
+            logger::error(
+                "Cannot save mechanism state without the data handler.");
+            return;
+        }
+        const SavedFormDirectory directory{ *handler };
+        const auto writeBytes =
+            [&](const void* data, const std::uint32_t bytes) {
+                return serialization->WriteRecordData(data, bytes);
+            };
         const auto states = _persisted.states();
         const StateRecordHeader header{
             .schemaVersion = kStateSchemaVersion,
@@ -242,7 +268,19 @@ namespace rock_interactive_objects
         }
         for (const auto& state : states) {
             const auto entry = encodeState(state);
-            if (!serialization->WriteRecordData(entry)) {
+            auto reference =
+                saved_forms::save(entry.referenceFormId, directory);
+            if (!reference) {
+                // Read back as None, which the load rejects like an
+                // unresolved raw ID.
+                logger::warn(
+                    "Mechanism reference {:08X} names no loaded plugin; "
+                    "saved as none.",
+                    entry.referenceFormId);
+                reference = saved_forms::SavedForm{};
+            }
+            if (!serialization->WriteRecordData(entry) ||
+                !saved_forms::write(*reference, writeBytes)) {
                 logger::error(
                     "Writing partial-coordinate state failed "
                     "after {} of {} entries.",
@@ -254,8 +292,9 @@ namespace rock_interactive_objects
             }
         }
         logger::info(
-            "Saved {} partial mechanism coordinate(s).",
-            states.size());
+            "Saved {} partial mechanism coordinate(s) (version {}).",
+            states.size(),
+            kStateRecordVersion);
     }
 
     void InteractiveObjectRuntime::onSerializationLoad(
@@ -273,6 +312,7 @@ namespace rock_interactive_objects
 
         std::size_t accepted = 0;
         std::size_t rejected = 0;
+        std::size_t dropped = 0;
         std::uint32_t type = 0;
         std::uint32_t version = 0;
         std::uint32_t length = 0;
@@ -291,7 +331,8 @@ namespace rock_interactive_objects
                 }
                 continue;
             }
-            if (version != kStateRecordVersion ||
+            if ((version != kStateRecordVersion &&
+                    version != kStateRecordVersionRawIds) ||
                 length < sizeof(StateRecordHeader)) {
                 ++rejected;
                 if (!discardBytes(serialization, length)) {
@@ -314,6 +355,7 @@ namespace rock_interactive_objects
                 length -
                 static_cast<std::uint32_t>(
                     sizeof(header));
+            const bool savedForms = version == kStateRecordVersion;
             const std::uint64_t expected =
                 static_cast<std::uint64_t>(
                     header.stateCount) *
@@ -323,7 +365,8 @@ namespace rock_interactive_objects
                 header.stateCount >
                     mechanism::
                         kMaximumPersistedMechanismStates ||
-                expected != remaining) {
+                (savedForms ? expected > remaining
+                            : expected != remaining)) {
                 ++rejected;
                 if (!discardBytes(
                         serialization,
@@ -338,8 +381,9 @@ namespace rock_interactive_objects
                  index < header.stateCount;
                  ++index) {
                 StateRecordEntryV1 entry{};
-                if (serialization->ReadRecordData(entry) !=
-                    sizeof(entry)) {
+                if (remaining < sizeof(entry) ||
+                    serialization->ReadRecordData(entry) !=
+                        sizeof(entry)) {
                     logger::error(
                         "Reading partial-coordinate entry {} "
                         "failed.",
@@ -347,10 +391,39 @@ namespace rock_interactive_objects
                     _persisted.clear();
                     return;
                 }
+                remaining -= static_cast<std::uint32_t>(sizeof(entry));
 
-                const auto resolved =
-                    serialization->ResolveFormID(
+                std::optional<std::uint32_t> resolved;
+                if (savedForms) {
+                    auto* handler = RE::TESDataHandler::GetSingleton();
+                    const auto reference = saved_forms::read(
+                        [&](void* data, const std::uint32_t bytes) {
+                            return serialization->ReadRecordData(data, bytes);
+                        },
+                        remaining);
+                    if (!handler || !reference) {
+                        logger::error(
+                            "Reading partial-coordinate entry {} "
+                            "reference failed.",
+                            index);
+                        _persisted.clear();
+                        return;
+                    }
+                    const auto result = saved_forms::resolve(
+                        *reference, SavedFormDirectory{ *handler });
+                    if (result) {
+                        resolved = result.formID;
+                    } else if (dropped++ < kDroppedLogLines) {
+                        logger::info(
+                            "Mechanism state of {} {:06X} dropped: {}.",
+                            reference->file,
+                            reference->id,
+                            saved_forms::statusName(result.status));
+                    }
+                } else {
+                    resolved = serialization->ResolveFormID(
                         entry.referenceFormId);
+                }
                 const auto* definition =
                     findDefinitionByKey(
                         entry.definitionKey);
@@ -387,15 +460,21 @@ namespace rock_interactive_objects
                 }
                 ++accepted;
             }
+            if (savedForms && remaining != 0) {
+                // Bytes past the counted entries: the record is malformed.
+                ++rejected;
+            }
         }
 
         _forceRescan = true;
         logger::info(
             "Loaded {} partial mechanism coordinate(s); "
             "rejected {} incompatible or malformed "
-            "record(s)/entry(s).",
+            "record(s)/entry(s), {} of them with a reference "
+            "that no longer resolves.",
             accepted,
-            rejected);
+            rejected,
+            dropped);
     }
 
     void InteractiveObjectRuntime::

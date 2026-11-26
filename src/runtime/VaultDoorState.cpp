@@ -2,6 +2,10 @@
 #include "VaultConsoleAction.h"
 #include "NativeRuntimeGuard.h"
 #include "support/Logger.h"
+#include <RE/Bethesda/TESDataHandler.h>
+#include <RE/Bethesda/TESFile.h>
+#include <RE/Bethesda/TESForms.h>
+#include <RPS/Runtime/SavedForm.h>
 #include <array>
 #include <atomic>
 #include <cmath>
@@ -9,7 +13,13 @@
 namespace rock_interactive_objects::vault_door {
 namespace {
 constexpr std::uint32_t record=0x52445652; // RVDR
+// Version 2: a u32 count, then per door its reference as a saved form (plugin
+// and local ID) and a u8 closed flag. Version 1 held u64 values, the raw
+// reference ID | closedBit, resolved through F4SE.
+constexpr std::uint32_t kVersion=2,kRawVersion=1;
 constexpr std::uint64_t closedBit=1ull<<32;
+namespace saved_forms=RPS::Runtime::SavedForms;
+using SavedFormDirectory=saved_forms::EngineFormDirectory<RE::TESDataHandler,RE::TESForm>;
 struct Slot {std::atomic_uint64_t saved{};std::uintptr_t root{};bool pending{},nextClosed{},collisionPublished{};};
 // Game tasks own root/pending. Serialization exchanges only value records.
 std::array<Slot,32> slots;
@@ -89,11 +99,48 @@ void tick(){
 void invalidate() noexcept {++epoch;vault_console::invalidate();}
 void revert() noexcept {for(auto& s:slots)s.saved.store(0);invalidate();}
 void save(const F4SE::SerializationInterface* io) noexcept {
-    std::array<std::uint64_t,32> values{};std::uint32_t count=0;for(auto& s:slots)if(const auto value=s.saved.load())values[count++]=value;
-    if(!io||!io->OpenRecord(record,1)||!io->WriteRecordData(values.data(),count*8))logger::error("Vault door co-save write failed");
+    try {
+        auto* handler=RE::TESDataHandler::GetSingleton();
+        if(!io||!handler){logger::error("Vault door co-save write failed");return;}
+        const SavedFormDirectory directory{*handler};
+        std::array<saved_forms::SavedForm,32> doors{};std::array<std::uint8_t,32> closed{};std::uint32_t count=0;
+        for(auto& s:slots)if(const auto value=s.saved.load()) {
+            auto door=saved_forms::save(std::uint32_t(value),directory);
+            if(!door){logger::warn("Vault door {:08X} names no loaded plugin; not saved",std::uint32_t(value));continue;}
+            doors[count]=std::move(*door);closed[count++]=(value&closedBit)?1:0;
+        }
+        const auto write=[&](const void* data,std::uint32_t bytes){return io->WriteRecordData(data,bytes);};
+        bool written=io->OpenRecord(record,kVersion)&&io->WriteRecordData(count);
+        for(std::uint32_t i=0;written&&i<count;++i)written=saved_forms::write(doors[i],write)&&io->WriteRecordData(closed[i]);
+        if(!written)logger::error("Vault door co-save write failed");
+    }catch(...){logger::error("Vault door co-save write failed");}
 }
 bool load(const F4SE::SerializationInterface* io,std::uint32_t type,std::uint32_t version,std::uint32_t length) noexcept {
-    if(type!=record)return false;if(version!=1||length%8||length>slots.size()*8){logger::error("Invalid vault state record");return false;}
+    if(type!=record)return false;
+    if(version==kVersion) {
+        try {
+            auto* handler=RE::TESDataHandler::GetSingleton();
+            std::uint32_t remaining=length,count{};
+            if(!handler||remaining<sizeof(count)||io->ReadRecordData(count)!=sizeof(count)||count>slots.size()){logger::error("Invalid vault state record");return true;}
+            remaining-=sizeof(count);
+            const SavedFormDirectory directory{*handler};
+            const auto read=[&](void* data,std::uint32_t bytes){return io->ReadRecordData(data,bytes);};
+            std::size_t next=0;
+            for(std::uint32_t i=0;i<count;++i) {
+                const auto door=saved_forms::read(read,remaining);
+                std::uint8_t closed{};
+                if(!door||remaining<1||io->ReadRecordData(closed)!=1||closed>1){logger::error("Truncated vault state record");return true;}
+                remaining-=1;
+                const auto resolved=saved_forms::resolve(*door,directory);
+                if(!resolved){logger::info("Vault door {} {:06X} dropped: {}",door->file,door->id,saved_forms::statusName(resolved.status));continue;}
+                if(!slot(resolved.formID))slots[next++].saved.store(resolved.formID|(closed?closedBit:0));
+            }
+            if(remaining)logger::error("Vault state record has {} bytes past its doors",remaining);
+            logger::info("Vault door co-save restored {} doors (version {})",next,version);
+        }catch(...){logger::error("Vault state record not read");}
+        return true;
+    }
+    if(version!=kRawVersion||length%8||length>slots.size()*8){logger::error("Invalid vault state record");return false;}
     std::array<std::uint64_t,32> values{};if(io->ReadRecordData(values.data(),length)!=length){logger::error("Truncated vault state record");return true;}
     std::size_t next=0;for(std::uint32_t i=0;i<length/8;++i){if(values[i]&~(closedBit|0xffffffffull))continue;
         if(auto id=io->ResolveFormID(std::uint32_t(values[i]));id&&*id&&!slot(*id))slots[next++].saved.store(*id|(values[i]&closedBit));}
