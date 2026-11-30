@@ -1,8 +1,10 @@
 # ROCK Interactive Objects
 
-[![License: GPL-3.0-only](https://img.shields.io/badge/license-GPL--3.0--only-blue.svg?style=flat-square)](LICENSE)
+[![License: personal mod](https://img.shields.io/badge/license-personal%20mod-orange.svg?style=flat-square)](LICENSE)
 
 > A Fallout 4 VR addon for ROCK that lets you work the world with your hands: pull doors open, press buttons, pump water, throw the cryopod lever, flick a bobblehead's head.
+
+**ROCK Interactive Objects is a personal mod.** It is not on Nexus Mods and will not be released there. It has no packaged release and no support: this repository is its source, and you build and use it at your own risk. You may use its code in your own mods. You may not release it, or bundle it into your own mod, mod list or pack, without the author's explicit permission. See [License](#license).
 
 ## Table of Contents
 
@@ -32,7 +34,7 @@ Every object is matched by its model and base record, so it works wherever the g
 
 ## Install
 
-Install the zip from [Releases](https://github.com/brunocatani/ROCK_Interactive_objects/releases/latest) with your mod manager.
+ROCK Interactive Objects has no packaged release. This repository is its source: [build it](#building-rock-interactive-objects-from-source) to use it.
 
 ### Requirements
 
@@ -148,4 +150,11 @@ The scripts in [tools](tools/) author these files and rebuild the shipped meshes
 
 ## License
 
-[GNU GPL v3 only (GPL-3.0-only)](LICENSE). The license covers the mod's own code and data, not the game meshes named in the credits.
+[Personal Mod License](LICENSE): the GNU GPL v3's terms with two added rules. In short:
+
+- You may read, build, run and change ROCK Interactive Objects for yourself.
+- You may copy parts of its code into a different mod of your own. Those parts are then under the GNU GPL v3.
+- You may not release ROCK Interactive Objects, a build of it or a renamed or repackaged version of it, on Nexus Mods or any other mod site, mod list, collection or pack, without the author's explicit permission.
+- You may not bundle it into your own mod, mod list or pack without that permission. Name it as a requirement and link to this repository.
+
+The license text decides; this summary does not replace it. The license covers the mod's own code and data, not the game meshes named in the credits.
